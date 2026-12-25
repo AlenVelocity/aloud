@@ -1,0 +1,29 @@
+:root { --paper: #fdf0e4; --ink: #1c1838; --mark: #e8604c; --back: #f2b632 }
+* { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none }
+html, body { height: 100%; overflow: hidden; background: #17142b; color: var(--ink); font: 500 15px round, plain-ja, sans-serif }
+body.still { cursor: none }
+canvas, #film, .film { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; display: block }
+#film:empty { display: none }
+#film, .film { pointer-events: none }
+#grab { position: fixed; inset: 0 0 auto; height: 52px; -webkit-app-region: drag }
+/* the controls are one more flap of the sheet, hinged on the edge of the window */
+.flap { position: fixed; background: var(--paper); display: flex; align-items: center; transition: transform .34s cubic-bezier(.3, .1, .2, 1), visibility 0s .34s; visibility: hidden; -webkit-app-region: no-drag }
+.up { inset: auto 0 0; height: 68px; padding: 0 14px; gap: 14px; transform-origin: 50% 100%; transform: perspective(900px) rotateX(-92deg) }
+.down { top: 0; right: 0; height: 48px; padding: 0 6px; transform-origin: 50% 0; transform: perspective(900px) rotateX(92deg) }
+body.open .flap { transform: perspective(900px) rotateX(0); visibility: visible; transition-delay: 0s }
+[hidden] { display: none !important }
+.side { display: flex; align-items: center; flex: none }
+button { all: unset; box-sizing: border-box; min-width: 42px; height: 42px; display: inline-grid; place-items: center; color: var(--ink); cursor: pointer; transition: transform .12s ease-out }
+button:hover { transform: scale(1.12) } button:active { transform: scale(.92) }
+button:focus-visible, #fold:focus-visible { outline: 3px solid var(--mark); outline-offset: -3px }
+svg { width: 22px; height: 22px; fill: currentColor; display: block } #play svg { width: 28px; height: 28px }
+/* the song as the strip it is folded into. what has been sung lies flat, the rest is still pleated */
+#fold { position: relative; flex: 1; height: 42px; display: flex; align-items: center; cursor: pointer; min-width: 60px }
+#folds { position: relative; width: 100%; height: 30px } #folds svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible }
+#here { position: absolute; top: 0; bottom: 0; left: 0; width: 4px; margin-left: -2px; background: var(--mark); will-change: transform }
+#time { font-variant-numeric: tabular-nums; min-width: 40px; text-align: right }
+.nudge { display: flex; align-items: center } #off { min-width: 44px; font-variant-numeric: tabular-nums } .nudge svg { width: 16px; height: 16px } .nudge button:not(#off) { min-width: 34px }
+#roma { grid-auto-flow: column; gap: 3px; min-width: 50px; font-size: 19px } #roma b { font-weight: 500; opacity: .32 } #roma[aria-pressed=true] b:last-child, #roma[aria-pressed=false] b:first-child { opacity: 1 }
+#line { position: fixed; left: 0; right: 0; bottom: 84px; text-align: center; font-size: 20px; pointer-events: none; opacity: 0; transition: opacity .2s } #line b { background: var(--paper); color: var(--ink); padding: 9px 16px; font-weight: 500 } #line.show { opacity: 1 }
+@media (max-width: 760px) { .nudge, #time { display: none } .up { gap: 6px; padding: 0 8px } }
+@media (prefers-reduced-motion: reduce) { .flap, button { transition-duration: .01s } }

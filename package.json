@@ -1,0 +1,28 @@
+{
+  "name": "aloud",
+  "productName": "Aloud",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shows the words of whatever Apple Music is playing.",
+  "type": "module",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "node tools/pack.mjs",
+    "pack:windows": "node tools/pack.mjs win32 x64",
+    "pack:mac": "node tools/pack.mjs darwin arm64",
+    "player:mac": "sh players/mac/build.sh",
+    "player:windows": "cd players/windows && cargo build --release --target-dir target && node -e \"require('fs').copyFileSync('target/release/player-windows.exe','../bin/player-windows.exe')\"",
+    "icon": "electron tools/icon.mjs",
+    "test": "node --test \"test/*.mjs\""
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2"
+  },
+  "dependencies": {
+    "budoux": "^0.11.0",
+    "kuromoji": "^0.1.2"
+  },
+  "license": "UNLICENSED"
+}

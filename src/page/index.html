@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' data:">
+<title>Aloud</title>
+<link rel="stylesheet" href="page.css">
+<canvas id="stage" aria-label="Lyrics"></canvas>
+<div id="film"></div>
+<p id="line" class="hush" aria-live="polite"></p>
+<div id="grab"></div>
+<div id="corner" class="flap down" hidden>
+  <button id="min" aria-label="Minimise"><svg viewBox="0 0 24 24"><path d="M5 11h14v2.6H5z"/></svg></button>
+  <button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6.9 5 12 10.1 17.1 5 19 6.9 13.9 12l5.1 5.1-1.9 1.9-5.1-5.1L6.9 19 5 17.1l5.1-5.1L5 6.9z"/></svg></button>
+</div>
+<div id="bar" class="flap up" role="toolbar" aria-label="Controls">
+  <div class="side">
+    <button id="back" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></button>
+    <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playshape" d="M7 4v16l13-8z"/></svg></button>
+    <button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg></button>
+  </div>
+  <div id="fold" role="slider" tabindex="0" aria-label="Song position" aria-valuemin="0"><div id="folds"></div><i id="here"></i></div>
+  <span id="time">0:00</span>
+  <div class="side">
+    <span class="nudge"><button id="early" aria-label="Lyrics earlier"><svg viewBox="0 0 24 24"><path d="M5 10.7h14v2.6H5z"/></svg></button><button id="off" aria-label="Lyrics offset. Press to clear">0.0</button><button id="late" aria-label="Lyrics later"><svg viewBox="0 0 24 24"><path d="M10.7 5h2.6v5.7H19v2.6h-5.7V19h-2.6v-5.7H5v-2.6h5.7z"/></svg></button></span>
+    <button id="roma" aria-label="Romaji" aria-pressed="false" hidden><b>あ</b><b>a</b></button>
+    <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path id="fullshape" d="M4 4h7v2.8H6.8V11H4zM13 17.2h4.2V13H20v7h-7z"/></svg></button>
+  </div>
+</div>
+<script type="module" src="app.js"></script>
+</html>

@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>look</title><script type="module">
+import { typeReady } from '/page/type-setup.js'; import { stageFor } from '/stage/index.js'; import { palette } from '/shared/colour.js'; import { makeIdle } from '/stage/idle.js'
+await typeReady()
+window.stage = (song, px) => { song.colours = palette(px ? new Uint8ClampedArray(px) : null, song.name); const t = performance.now(); window.S = song.kind === 'idle' ? makeIdle(song.lines) : stageFor(song); return { ...S.info, ms: performance.now() - t } }
+window.sheet = (ts, cols, w, asp = 16 / 9) => { const h = Math.round(w / asp), R = Math.ceil(ts.length / cols), o = new OffscreenCanvas(cols * w + (cols - 1) * 6, R * (h + 20)), x = o.getContext('2d'), f = new OffscreenCanvas(w * 2, h * 2), c = f.getContext('2d'); x.fillStyle = '#777'; x.fillRect(0, 0, o.width, o.height)
+  ts.forEach((t, i) => { S.draw(c, w * 2, h * 2, t); const X = (i % cols) * (w + 6), Y = Math.floor(i / cols) * (h + 20); x.drawImage(f, X, Y + 18, w, h); x.fillStyle = '#fff'; x.font = '14px sans-serif'; x.fillText(t.toFixed(2), X + 3, Y + 14) }); return png(o) }
+window.one = (t, W, H) => { const o = new OffscreenCanvas(W, H); S.draw(o.getContext('2d'), W, H, t); return png(o) }
+const png = async o => { const b = new Uint8Array(await (await o.convertToBlob({ type: 'image/png' })).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s) }
+window.READY = true
+</script>
