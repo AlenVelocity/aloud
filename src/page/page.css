@@ -1,29 +1,58 @@
-:root { --paper: #fdf0e4; --ink: #1c1838; --mark: #e8604c; --back: #f2b632 }
+/* --s is the side of the cover. The page and the stage agree on it in app.js */
+:root { --s: 300px; --x: 60px; --ease: cubic-bezier(.23, 1, .32, 1); --move: cubic-bezier(.77, 0, .175, 1) }
 * { box-sizing: border-box; margin: 0; -webkit-user-select: none; user-select: none }
-html, body { height: 100%; overflow: hidden; background: #17142b; color: var(--ink); font: 500 15px round, plain-ja, sans-serif }
+html, body { height: 100%; overflow: hidden; background: #0b0b0d; color: #fff; font: 15px words, words-ja, "PingFang SC", "Microsoft YaHei", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif }
 body.still { cursor: none }
-canvas, #film, .film { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; display: block }
-#film:empty { display: none }
-#film, .film { pointer-events: none }
-#grab { position: fixed; inset: 0 0 auto; height: 52px; -webkit-app-region: drag }
-/* the controls are one more flap of the sheet, hinged on the edge of the window */
-.flap { position: fixed; background: var(--paper); display: flex; align-items: center; transition: transform .34s cubic-bezier(.3, .1, .2, 1), visibility 0s .34s; visibility: hidden; -webkit-app-region: no-drag }
-.up { inset: auto 0 0; height: 68px; padding: 0 14px; gap: 14px; transform-origin: 50% 100%; transform: perspective(900px) rotateX(-92deg) }
-.down { top: 0; right: 0; height: 48px; padding: 0 6px; transform-origin: 50% 0; transform: perspective(900px) rotateX(92deg) }
-body.open .flap { transform: perspective(900px) rotateX(0); visibility: visible; transition-delay: 0s }
+#stage, #film, .film { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; display: block }
+#film:empty { display: none } #film, .film { pointer-events: none }
+#grab { position: fixed; inset: 0 0 auto; height: 44px; -webkit-app-region: drag }
 [hidden] { display: none !important }
-.side { display: flex; align-items: center; flex: none }
-button { all: unset; box-sizing: border-box; min-width: 42px; height: 42px; display: inline-grid; place-items: center; color: var(--ink); cursor: pointer; transition: transform .12s ease-out }
-button:hover { transform: scale(1.12) } button:active { transform: scale(.92) }
-button:focus-visible, #fold:focus-visible { outline: 3px solid var(--mark); outline-offset: -3px }
-svg { width: 22px; height: 22px; fill: currentColor; display: block } #play svg { width: 28px; height: 28px }
-/* the song as the strip it is folded into. what has been sung lies flat, the rest is still pleated */
-#fold { position: relative; flex: 1; height: 42px; display: flex; align-items: center; cursor: pointer; min-width: 60px }
-#folds { position: relative; width: 100%; height: 30px } #folds svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible }
-#here { position: absolute; top: 0; bottom: 0; left: 0; width: 4px; margin-left: -2px; background: var(--mark); will-change: transform }
-#time { font-variant-numeric: tabular-nums; min-width: 40px; text-align: right }
-.nudge { display: flex; align-items: center } #off { min-width: 44px; font-variant-numeric: tabular-nums } .nudge svg { width: 16px; height: 16px } .nudge button:not(#off) { min-width: 34px }
-#roma { grid-auto-flow: column; gap: 3px; min-width: 50px; font-size: 19px } #roma b { font-weight: 500; opacity: .32 } #roma[aria-pressed=true] b:last-child, #roma[aria-pressed=false] b:first-child { opacity: 1 }
-#line { position: fixed; left: 0; right: 0; bottom: 84px; text-align: center; font-size: 20px; pointer-events: none; opacity: 0; transition: opacity .2s } #line b { background: var(--paper); color: var(--ink); padding: 9px 16px; font-weight: 500 } #line.show { opacity: 1 }
-@media (max-width: 760px) { .nudge, #time { display: none } .up { gap: 6px; padding: 0 8px } }
-@media (prefers-reduced-motion: reduce) { .flap, button { transition-duration: .01s } }
+
+/* the cover, and what it is called */
+#now { position: fixed; left: var(--x); top: 50%; width: var(--s); transform: translate(0, -50%); transition: opacity .5s, transform .9s var(--move); }
+body.solo #now { transform: translate(calc(50vw - var(--x) - 50%), -50%) }
+body.empty #now { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .5s, visibility 0s .5s }
+#cover { position: relative; width: var(--s); height: var(--s); transition: transform .6s var(--ease); transform-origin: 0 100% }
+body.solo #cover { transform-origin: 50% 100% }
+body.paused #cover { transform: scale(.94) }
+#cover > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: calc(var(--s) * .018); opacity: 1; filter: blur(0); transition: opacity .7s, filter .7s var(--ease); box-shadow: 0 calc(var(--s) * .045) calc(var(--s) * .13) rgb(0 0 0 / .32) }
+#cover > .off { opacity: 0; filter: blur(calc(var(--s) * .05)) }
+#name { margin-top: calc(var(--s) * .05); min-height: 60px; transition: opacity .35s, filter .35s } #name.off { opacity: 0; filter: blur(8px) }
+#name h1, #name p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400 }
+h1 { font-size: clamp(18px, calc(var(--s) * .056), 34px); line-height: 1.35; letter-spacing: -.012em } #name p { font-size: clamp(15px, calc(var(--s) * .041), 25px); line-height: 1.4; opacity: .6 } #about:empty { display: none }
+body.solo #name { text-align: center }
+
+/* controls are not there until the mouse is */
+.chrome { opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s } body.open .chrome { opacity: 1; visibility: visible; transition: opacity .18s }
+#bar { position: absolute; top: 100%; left: 0; right: 0; height: 100px; display: grid; grid-template: 30px 16px 54px / 1fr 1fr; align-items: center }
+#track { grid-column: 1 / 3; height: 30px; display: flex; align-items: center; cursor: pointer }
+#track i { display: block; width: 100%; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .22); overflow: hidden; transition: height .16s var(--ease) } #track b { display: block; width: 100%; height: 100%; background: #fff; transform-origin: 0 50%; transform: scaleX(0) }
+#track:hover i, #track.held i { height: 8px; border-radius: 4px }
+#time, #left { font-size: 12.5px; opacity: .6; font-variant-numeric: tabular-nums } #left { text-align: right }
+#keys { grid-column: 1 / 3; display: flex; justify-content: center; gap: 22px }
+button { all: unset; box-sizing: border-box; min-width: 44px; height: 44px; display: inline-grid; place-items: center; cursor: pointer; transition: transform .16s var(--ease), opacity .16s; opacity: .82; -webkit-app-region: no-drag }
+@media (hover: hover) { button:hover { opacity: 1 } } button:active { transform: scale(.93) }
+button:focus-visible, #track:focus-visible { outline: 2px solid #fff; outline-offset: 1px; border-radius: 6px }
+svg { width: 24px; height: 24px; fill: currentColor; display: block } #play svg { width: 36px; height: 36px } #keys svg { width: 28px; height: 28px } #keys #play svg { width: 38px; height: 38px }
+#tools { position: fixed; right: 22px; bottom: 16px; display: flex; align-items: center; gap: 8px } #nudge { display: flex; align-items: center } #nudge svg { width: 18px; height: 18px } #off { min-width: 58px; font-variant-numeric: tabular-nums } #nudge button:not(#off) { min-width: 34px }
+#roma { padding: 0 10px; opacity: .45 } #roma[aria-pressed=true] { opacity: 1 }
+#corner { position: fixed; top: 6px; right: 10px }
+#line { position: fixed; right: 34px; bottom: 74px; font-size: 16px; opacity: 0; pointer-events: none; transition: opacity .2s } #line.show { opacity: .9 }
+
+/* nothing playing */
+#idle { position: fixed; left: 50%; top: 50%; height: auto; padding: 12px 20px; font-size: clamp(24px, 4.2vmin, 58px); letter-spacing: -.018em; transform: translate(-50%, 30px); opacity: .92; transition: opacity .6s }
+#idle:active { transform: translate(-50%, 30px) scale(.98) }
+
+/* a small window is all words. the song's name and the keys come up over them */
+body.small #now { left: 0; right: 0; width: auto; top: auto; bottom: 0; padding: 40px 26px 6px; transform: none; opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s }
+body.small.open:not(.empty) #now { opacity: 1; visibility: visible; transition: opacity .18s }
+body.small:not(.solo) #cover { display: none } body.small #name { margin: 0; height: 50px } body.small:not(.solo) #name { width: calc(100% - 250px) }
+body.small:not(.solo) #bar { position: static } body.small #bar { grid-template: 24px 14px 48px / 1fr 1fr; height: 86px } body.small #time, body.small #left { line-height: 1 }
+body.small:not(.solo) #tools { bottom: 100px; right: 14px }
+body.small.solo #now { opacity: 1; visibility: visible; top: 50%; bottom: auto; left: var(--x); right: auto; width: var(--s); padding: 0; transform: translate(calc(50vw - var(--x) - 50%), -50%) }
+body.small #line { bottom: 150px; right: 26px }
+
+/* a held picture steps back, so nothing stays on the screen for long */
+canvas#stage, #now, #idle { filter: brightness(var(--bright, 1)) }
+body.filmed #now, body.filmed #idle { display: none }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important } }

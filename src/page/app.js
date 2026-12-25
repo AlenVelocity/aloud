@@ -1,93 +1,102 @@
-// The page: hears about songs, keeps time, and hands every frame to a stage.
+// The page: hears about songs, keeps time, and tells the stage what to show.
 import { typeReady } from './type-setup.js'
 import { makeClock } from './clock.js'
-import { stageFor } from '/stage/index.js'
-import { makeIdle } from '/stage/idle.js'
+import { openStage } from '/stage/index.js'
 import { openFilm } from '/stage/film.js'
-import { palette, blend } from '/shared/colour.js'
-import { isCJ } from '/shared/text.js'
+import { hash } from '/shared/text.js'
 import { makeControls } from './controls.js'
 
-const $ = q => document.getElementById(q), canvas = $('stage'), c = canvas.getContext('2d', { alpha: false }), clock = makeClock(), now = () => performance.now()
-const WORDS = { closed: ['open', 'apple', 'music'], stopped: ['play', 'a', 'song'], denied: ['allow', 'me', 'in'], paused: ['still', 'here'] }
-let song = null, stage = null, idle = makeIdle(WORDS.stopped), idleFor = 'stopped', state = 'stopped', view = 'idle', turn = null, dim = 1, stillSince = 0, built = '', nudge = 0, artWait = 0, asleep = false
+const $ = q => document.getElementById(q), canvas = $('stage'), clock = makeClock(), now = () => performance.now(), body = document.body.classList
+const SAYS = { closed: 'Open Apple Music', stopped: 'Play a song', denied: 'Let Aloud see Apple Music' }
+let stage = null, song = null, state = 'stopped', nudge = 0, film = null, stillSince = 0, artWait = 0, shownArt = null, idleAt = null, idleShow = 0, bright = 1, lift = 0, small = false
 
-const ui = makeControls({ clock, say: (t, v) => window.aloud.say(t, v), info: () => ({ song, stage, state, nudge }), setNudge, seek })
-function setNudge(by) { if (!song) return; nudge = Math.max(-9.9, Math.min(9.9, Math.round(by * 10) / 10)); window.aloud.say('nudge', { key: song.key, by: nudge }); ui.nudge(nudge); ui.note(nudge ? `${Math.abs(nudge).toFixed(1)} s ${nudge < 0 ? 'earlier' : 'later'}` : 'as written') }
-function seek(t) { if (!song) return; t = Math.max(0, Math.min(song.dur - 0.5, t)); clock.jump(t); window.aloud.say('do', { cmd: 'seek', at: t }) }
+const ui = makeControls({ clock, say: (t, v) => window.aloud.say(t, v), info: () => ({ song, nudge }), setNudge, seek })
+function setNudge(by) { if (song?.lyrics?.kind !== 'timed') return; nudge = Math.max(-9.9, Math.min(9.9, Math.round(by * 10) / 10)); window.aloud.say('nudge', { key: song.key, by: nudge }); ui.nudge(nudge); ui.note(nudge ? `Lyrics ${Math.abs(nudge).toFixed(1)} s ${nudge < 0 ? 'earlier' : 'later'}` : 'Lyrics as written') }
+function seek(t) { if (!song) return; t = Math.max(0, Math.min(song.dur - 0.5, t)); clock.jump(t); stillSince = now(); window.aloud.say('do', { cmd: 'seek', at: t }) }
 
-// ---- turning from one picture to the next: the old one swings shut like a page
-const shot = new OffscreenCanvas(2, 2), sc = shot.getContext('2d', { alpha: false })
-function page() { if (view === 'none') return; shot.width = canvas.width; shot.height = canvas.height; sc.drawImage(canvas, 0, 0); turn = { at: now(), d: 520 } }
-function drawTurn(W, H) {
-  const u = (now() - turn.at) / turn.d; if (u >= 1) { turn = null; return }
-  const a = Math.PI - (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2) * (Math.PI / 2), N = 150, at = d => { const k = 1 / (1 - (Math.sin(a) * d) / (W * 3)); return [-Math.cos(a) * d * k, k] }
-  for (let i = 0; i < N; i++) { const d0 = (i * W) / N, d1 = ((i + 1) * W) / N, [x0, k0] = at(d0), [x1, k1] = at(d1), k = (k0 + k1) / 2; if (x1 - x0 > 0.2) c.drawImage(shot, d0, 0, d1 - d0, H, x0, H / 2 - (H * k) / 2, x1 - x0 + 1, H * k) }
-  const [xe, ke] = at(W); c.globalAlpha = 0.25 * Math.sin(Math.PI - a); c.fillStyle = '#000'; c.beginPath(); c.moveTo(0, 0); c.lineTo(xe, H / 2 - (H * ke) / 2); c.lineTo(xe, H / 2 + (H * ke) / 2); c.lineTo(0, H); c.fill(); c.globalAlpha = 1
+// ---- where things go. the stage is told in its own pixels
+function size() {
+  const w = innerWidth, h = innerHeight, r = devicePixelRatio || 1, W = Math.round(w * r), H = Math.round(h * r); if (canvas.width === W && canvas.height === H && size.r === r) return
+  size.r = r; canvas.width = W; canvas.height = H; small = w < 860 || w / h < 1.2; body.toggle('small', small)
+  const s = small ? Math.min(w * 0.5, h - 260) : Math.min(w * 0.33, h - 290, h * 0.54), x = w * 0.095; document.documentElement.style.setProperty('--s', Math.round(Math.max(90, s)) + 'px'); document.documentElement.style.setProperty('--x', Math.round(x) + 'px')
+  const left = small ? w * 0.075 : x + s + w * 0.085, width = (small ? w * 0.925 : w * 0.95) - left, em = small ? Math.min(w / 9.5, h / 7.5, 64) : Math.min(width / 11.2, h / 11)
+  stage.room({ x: left * r, width: width * r, middle: h * r * 0.44, em: Math.round(em * r) })
 }
 
-function build(s, why) {
-  const colours = palette(s.art, s.name), lyr = s.lyrics, lines = lyr ? lyr.lines : [], kind = !lyr ? 'waiting' : lyr.kind
-  const next = stageFor({ name: s.name, artist: s.artist, dur: s.dur, kind, lines, colours, romaji: s.romaji })
-  // the title is laid out the same with or without the lyrics, so they can slip in underneath it. anything else turns the page
-  const smooth = why === 'lyrics' && built === 'waiting' && next.voice === stage?.voice && (clock.time() - nudge < (lines[0]?.t ?? 0) - 1.5)
-  if (stage && !smooth) page()
-  stage?.close?.(); stage = next; built = kind; ui.song(s, stage, colours)
-  if (s.film) { const me = s; openFilm(s.film, $('film')).then(f => { if (song === me) stage = f; else f.close() }).catch(() => {}) }
+// ---- the cover, and a stand-in made of plain colours for a song that has none
+const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => i.decode().then(() => ok(i), () => ok(i)); i.onerror = no; i.src = src })
+function plain(name) {
+  const o = document.createElement('canvas'), c = o.getContext('2d'), h = name === 'aloud' ? 232 : hash(name) % 360, N = (o.width = o.height = 640), far = (k, x, y, r, b) => { c.filter = `blur(${b}px)`; c.fillStyle = k; c.beginPath(); c.arc(x * N, y * N, r * N, 0, 7); c.fill() }
+  c.fillStyle = `oklch(.36 .06 ${h})`; c.fillRect(0, 0, N, N); far(`oklch(.6 .1 ${h + 40})`, 0.85, 0.1, 0.45, 90); far(`oklch(.22 .05 ${h - 30})`, 0.1, 0.95, 0.5, 90); far(`oklch(.93 .03 ${h + 40})`, 0.5, 0.5, 0.19, 26); return o
 }
+async function dress(s) {
+  if (shownArt === (s ? s.art || s.key : 'aloud')) return; const want = (shownArt = s ? s.art || s.key : 'aloud')
+  let img = null; if (s?.art) try { img = await load(s.art) } catch {} if (shownArt !== want) return
+  const art = img || plain(s ? s.name : 'aloud'); stage.cover(art); stillSince = now()
+  for (const old of $('cover').children) { old.classList.add('off'); setTimeout(() => old.remove(), 800) }
+  if (s) { const pic = art; pic.alt = ''; pic.className = 'off'; $('cover').append(pic); pic.getBoundingClientRect(); pic.classList.remove('off') }
+}
+
+function name(s) {
+  $('name').classList.add('off'); clearTimeout(name.wait)
+  name.wait = setTimeout(() => { $('title').textContent = s.name; $('artist').textContent = s.artist; about(s); $('name').classList.remove('off') }, $('title').textContent ? 260 : 0)
+}
+const about = s => { const l = s.lyrics; $('about').textContent = !l ? '' : l.kind === 'instrumental' ? 'Instrumental' : l.kind === 'none' ? (l.offline ? 'Lyrics when you are back online' : 'No lyrics for this one') : '' }
+function put(s) {
+  const l = s.lyrics, sung = l && (l.kind === 'timed' || l.kind === 'untimed') && l.lines.length; if (l) { body.toggle('solo', !sung); about(s) }
+  stage.song(sung ? { kind: l.kind, dur: s.dur, lines: l.lines.map(x => ({ ...x, romaji: s.romaji ? x.romaji : '' })) } : null); ui.song(s); stillSince = now()
+}
+function endFilm() { film?.close(); film = null; body.remove('filmed') }
 
 const hear = {
   hello(h) { ui.hello(h) },
   full(f) { ui.full(f) },
   song(s) {
-    if (song?.key !== s.key) { page(); stage?.close?.(); stage = null; clock.reset(); built = '' }
-    song = s; nudge = s.nudge; ui.nudge(nudge); clearTimeout(artWait)
-    // the cover is usually a moment behind the title. wait that long, once a song, so the colours don't change under it
-    const go = () => { if (song === s && !stage) { build(s, 'song'); view = 'song' } }
-    if (s.art) go(); else artWait = setTimeout(go, 700)
+    const same = song?.key === s.key; song = s; nudge = s.nudge; ui.nudge(nudge); body.remove('empty'); if (!same) { clock.reset(); endFilm(); name(s) }
+    put(s); clearTimeout(artWait)
+    // the cover is usually a moment behind the title. it is worth a short wait, so the light doesn't change twice
+    if (s.art) dress(s); else artWait = setTimeout(() => { if (song === s && !s.art) dress(s) }, 1500)
+    if (s.film && !film) openFilm(s.film, $('film')).then(f => { if (song?.key === s.key) { film = f; body.add('filmed') } else f.close() }).catch(() => {})
   },
-  art(a) { if (song?.key !== a.key || song.art) return; song.art = a.art; if (!stage) { clearTimeout(artWait); build(song, 'song'); view = 'song' } else build(song, 'art') },
-  lyrics(s) { if (song?.key !== s.key) return; const art = song.art || s.art; Object.assign(song, s, { art }); if (stage || art) { clearTimeout(artWait); build(song, stage ? 'lyrics' : 'song'); view = 'song' } },
+  art(a) { if (song?.key !== a.key) return; song.art = a.art; clearTimeout(artWait); dress(song) },
+  lyrics(s) { if (song?.key !== s.key) return; Object.assign(song, s, { art: song.art || s.art }); put(song); if (song.art) dress(song) },
   state(s) {
-    const was = state; state = s.state; if (was !== state) { stillSince = now(); ui.state(state) }
+    if (state !== s.state) { state = s.state; stillSince = now(); ui.state(state); body.toggle('paused', state === 'paused') }
     if (s.key && song?.key === s.key) clock.hear({ state: s.state, pos: s.pos, at: s.at - performance.timeOrigin })
-    if (!s.key && song) { page(); song = null; stage?.close?.(); stage = null; clock.reset(); view = 'idle'; ui.song(null) }
-    if (!s.key) want(state)
+    if (!s.key && song) { song = null; stage.song(null); clock.reset(); endFilm(); ui.song(null) }
+    if (!s.key) { body.add('empty'); dress(null); if (SAYS[state]) $('idle').textContent = SAYS[state] }
+    $('idle').hidden = !!s.key
   },
 }
-function want(w) { if (idleFor !== w && WORDS[w]) { idleFor = w; idle = makeIdle(WORDS[w]) } }
+$('idle').addEventListener('click', () => window.aloud.say(state === 'denied' ? 'access' : 'do', { cmd: state === 'closed' ? 'open' : 'toggle' }))
 
-// the paper does what it says when it is pressed
-canvas.addEventListener('click', () => { if (!song) window.aloud.say(state === 'denied' ? 'access' : 'do', state === 'closed' ? { cmd: 'open' } : { cmd: 'toggle' }) })
+// ---- the words can be pressed, and looked through with the wheel
+canvas.addEventListener('wheel', e => { stage.browse(e.deltaY * size.r); stillSince = now() }, { passive: true })
+const under = e => stage.hit(e.clientX * size.r, e.clientY * size.r)
+canvas.addEventListener('click', e => { const t = under(e); if (t != null && e.detail === 1) { seek(t + nudge) } })
+canvas.addEventListener('mousemove', e => { canvas.style.cursor = under(e) != null ? 'pointer' : '' })
+canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => stage.reopen())
 
 // ---- frames
-const stats = { n: 0, long: 0, draw: [], gap: [], last: 0 }
-function size() { const r = window.devicePixelRatio || 1, W = Math.round(innerWidth * r), H = Math.round(innerHeight * r); if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; return true } return false }
-let drawn = -1, over = 0, overAt = 0, held = null
-// a pause lets the paper finish the fold it is in. on play it waits for the song to catch up
-function shown(t) {
-  const n = now(), dt = Math.min(0.05, (n - overAt) / 1000); overAt = n
-  if (state === 'paused' && stage.settle) { if (held?.t !== t || held.stage !== stage) { const jump = !held || held.stage !== stage || Math.abs(held.t - t) > 0.3; held = { t, stage, to: stage.settle(t) - t }; if (jump && now() - stillSince > 400) over = held.to } over = over < held.to ? Math.min(held.to, over + dt) : held.to }
-  else { held = null; over = Math.max(0, over - dt * 0.6) }
-  return t + over
-}
+const stats = { gap: [], draw: [], n: 0 }; let before = 0
 function frame(n) {
-  requestAnimationFrame(frame)
-  ui.tick()
-  const fresh = size(), W = canvas.width, H = canvas.height, rest = state !== 'playing' ? (now() - stillSince) / 1000 : 0, away = song && rest > 240
-  if (stage && !away) {
-    const t = shown(Math.max(0, clock.time() - nudge)); asleep = false
-    // a held picture steps back after a while
-    const to = rest > 40 ? 0.35 : 1; dim += (to - dim) * 0.04; if (Math.abs(to - dim) < 0.004) dim = to
-    if (t === drawn && !turn && !fresh && dim === to) return
-    const a = now(); drawn = dim === to ? t : -1; stage.draw(c, W, H, t); if (dim < 1) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1 - dim; c.fillStyle = '#000'; c.fillRect(0, 0, W, H); c.globalAlpha = 1 }
-    count(n, now() - a)
-  } else if (!song || away) { if (away && !asleep) { asleep = true; page(); want('paused') } drawn = -1; idle.draw(c, W, H, now() / 1000) } else return
-  c.setTransform(1, 0, 0, 1, 0, 0); if (turn) drawTurn(W, H)
+  requestAnimationFrame(frame); const real = n - before, dt = Math.min(0.1, real / 1000); before = n
+  size(); ui.tick(); const moving = state === 'playing' && !!song, rest = (now() - stillSince) / 1000
+  // left alone for long, it steps back
+  const to = moving ? 1 : rest > 600 ? 0.1 : rest > 60 ? 0.4 : 1; if (bright !== to) { bright += (to - bright) * Math.min(1, dt * 2); if (Math.abs(bright - to) < 0.005) bright = to; document.documentElement.style.setProperty('--bright', bright.toFixed(3)) }
+  if (film) { film.draw(0, 0, 0, Math.max(0, clock.time() - nudge)); return }
+  idleShow += ((song ? 0 : 1) - idleShow) * Math.min(1, dt * 3)
+  if (!song && !idleAt) idleAt = now(); if (song && idleShow < 0.01) idleAt = null
+  // nothing playing: it wanders a little, so it never burns into the screen
+  const dx = Math.sin(now() / 41000) * innerWidth * 0.05, dy = Math.cos(now() / 53000) * innerHeight * 0.06; if (!song) $('idle').style.translate = `${dx}px ${dy}px`
+  const up = small && ui.open ? 1 : 0, rising = Math.abs(up - lift) > 0.002; lift = rising ? lift + (up - lift) * Math.min(1, dt * 14) : up
+  if (song && !moving && !rising && stage.resting && rest > 2) return
+  const a = now(), r = size.r, u = Math.min(innerWidth, innerHeight) * 0.026
+  stage.draw(Math.max(0, clock.time() - nudge), dt, { moving, floor: lift * 190 * r, idle: idleAt ? { x: (innerWidth / 2 + dx) * r, y: (innerHeight / 2 - u * 1.6 + dy) * r, r: u * r, show: idleShow } : null })
+  if (moving && real < 400) { stats.gap.push(real); stats.draw.push(now() - a); if (stats.gap.length > 20000) { stats.gap.splice(0, 10000); stats.draw.splice(0, 10000) } } stats.n++
 }
-function count(n, ms) { if (stats.last && n - stats.last < 400) { stats.gap.push(n - stats.last); stats.draw.push(ms); if (stats.gap.length > 20000) { stats.gap.splice(0, 10000); stats.draw.splice(0, 10000) } } stats.last = n; stats.n++ }
 
 window.aloud.on((type, data) => hear[type]?.(data))
-typeReady().then(() => { window.aloud.say('ready'); requestAnimationFrame(frame) })
+typeReady().then(() => { stage = openStage(canvas); size(); body.add('empty'); window.aloud.say('ready'); requestAnimationFrame(frame) })
 // for tests: node tools/drive.mjs
-window.look = { hear, get song() { return song }, get stage() { return stage }, clock, stats, blend, isCJ, get state() { return state }, get nudge() { return nudge } }
+window.look = { hear, clock, stats, get song() { return song }, get stage() { return stage }, get state() { return state }, get nudge() { return nudge } }

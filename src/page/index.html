@@ -1,30 +1,35 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self'">
 <title>Aloud</title>
 <link rel="stylesheet" href="page.css">
 <canvas id="stage" aria-label="Lyrics"></canvas>
 <div id="film"></div>
-<p id="line" class="hush" aria-live="polite"></p>
 <div id="grab"></div>
-<div id="corner" class="flap down" hidden>
-  <button id="min" aria-label="Minimise"><svg viewBox="0 0 24 24"><path d="M5 11h14v2.6H5z"/></svg></button>
-  <button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6.9 5 12 10.1 17.1 5 19 6.9 13.9 12l5.1 5.1-1.9 1.9-5.1-5.1L6.9 19 5 17.1l5.1-5.1L5 6.9z"/></svg></button>
-</div>
-<div id="bar" class="flap up" role="toolbar" aria-label="Controls">
-  <div class="side">
-    <button id="back" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></button>
-    <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playshape" d="M7 4v16l13-8z"/></svg></button>
-    <button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg></button>
+<button id="idle" hidden></button>
+<main id="now">
+  <div id="cover"></div>
+  <div id="name"><h1 id="title"></h1><p id="artist"></p><p id="about"></p></div>
+  <div id="bar" class="chrome" role="toolbar" aria-label="Playback">
+    <div id="track" role="slider" tabindex="0" aria-label="Song position" aria-valuemin="0"><i><b id="done"></b></i></div>
+    <span id="time">0:00</span><span id="left">0:00</span>
+    <div id="keys">
+      <button id="back" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M20 6.2v11.6a.8.8 0 0 1-1.2.7L9.5 12.7a.8.8 0 0 1 0-1.4l9.3-5.8a.8.8 0 0 1 1.2.7zM4.5 5.5h2.2v13H4.5z"/></svg></button>
+      <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playshape"/></svg></button>
+      <button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M4 6.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L5.2 5.5a.8.8 0 0 0-1.2.7zM17.3 5.5h2.2v13h-2.2z"/></svg></button>
+    </div>
   </div>
-  <div id="fold" role="slider" tabindex="0" aria-label="Song position" aria-valuemin="0"><div id="folds"></div><i id="here"></i></div>
-  <span id="time">0:00</span>
-  <div class="side">
-    <span class="nudge"><button id="early" aria-label="Lyrics earlier"><svg viewBox="0 0 24 24"><path d="M5 10.7h14v2.6H5z"/></svg></button><button id="off" aria-label="Lyrics offset. Press to clear">0.0</button><button id="late" aria-label="Lyrics later"><svg viewBox="0 0 24 24"><path d="M10.7 5h2.6v5.7H19v2.6h-5.7V19h-2.6v-5.7H5v-2.6h5.7z"/></svg></button></span>
-    <button id="roma" aria-label="Romaji" aria-pressed="false" hidden><b>あ</b><b>a</b></button>
-    <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path id="fullshape" d="M4 4h7v2.8H6.8V11H4zM13 17.2h4.2V13H20v7h-7z"/></svg></button>
-  </div>
+</main>
+<div id="tools" class="chrome">
+  <span id="nudge"><button id="early" aria-label="Lyrics earlier"><svg viewBox="0 0 24 24"><path d="M6 11h12v2H6z"/></svg></button><button id="off" aria-label="Lyrics timing. Press to clear">0.0 s</button><button id="late" aria-label="Lyrics later"><svg viewBox="0 0 24 24"><path d="M11 6h2v5h5v2h-5v5h-2v-5H6v-2h5z"/></svg></button></span>
+  <button id="roma" aria-label="Romaji" aria-pressed="false" hidden>Romaji</button>
+  <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path id="fullshape"/></svg></button>
 </div>
+<div id="corner" class="chrome" hidden>
+  <button id="min" aria-label="Minimise"><svg viewBox="0 0 24 24"><path d="M6 11h12v2H6z"/></svg></button>
+  <button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m7.1 5.7 4.9 4.9 4.9-4.9 1.4 1.4-4.9 4.9 4.9 4.9-1.4 1.4-4.9-4.9-4.9 4.9-1.4-1.4 4.9-4.9-4.9-4.9z"/></svg></button>
+</div>
+<p id="line" aria-live="polite"></p>
 <script type="module" src="app.js"></script>
 </html>

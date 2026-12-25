@@ -6,7 +6,7 @@ import { declare, serve, ROOT } from './scheme.js'
 import { startPlayer } from './player/index.js'
 import { makeStore, searchCatalogue, songKey, Offline } from './lyrics/index.js'
 import { addRomaji } from './romaji.js'
-import { isCJ } from '../shared/text.js'
+import { isCJ, alike, key } from '../shared/text.js'
 
 const arg = n => process.argv.find(a => a.startsWith(`--${n}`)), mac = process.platform === 'darwin'
 // --quiet opens without taking the keyboard from anyone. --data=folder keeps a test away from the real settings.
@@ -14,7 +14,7 @@ const quiet = !!arg('quiet'); if (arg('data=')) app.setPath('userData', path.res
 if (!app.requestSingleInstanceLock()) app.exit(0)
 declare()
 
-const home = app.getPath('userData'), keep = path.join(home, 'settings.json'), films = path.join(home, 'films'), covers = path.join(home, 'covers'), cover = s => path.join(covers, s.key), store = makeStore(path.join(home, 'lyrics'))
+const home = app.getPath('userData'), keep = path.join(home, 'settings.json'), films = path.join(home, 'films'), covers = path.join(home, 'covers'), cover = s => path.join(covers, s.key + '.jpg'), store = makeStore(path.join(home, 'lyrics'))
 let settings = { romaji: false, nudge: {}, bounds: null, full: false }
 try { settings = { ...settings, ...JSON.parse(fs.readFileSync(keep, 'utf8')) } } catch {}
 let saving = 0; const save = () => { clearTimeout(saving); saving = setTimeout(saveNow, 300) }
@@ -28,7 +28,7 @@ function open(focus) {
   const b = settings.bounds, seen = b && screen.getAllDisplays().some(d => b.x < d.workArea.x + d.workArea.width - 80 && b.x + b.width > d.workArea.x + 80 && b.y >= d.workArea.y - 10 && b.y < d.workArea.y + d.workArea.height - 80)
   const area = screen.getPrimaryDisplay().workArea, w = Math.min(1280, Math.round(area.width * 0.8)), h = Math.round((w * 9) / 16)
   win = new BrowserWindow({
-    ...(seen ? b : { width: w, height: h }), minWidth: 480, minHeight: 300, show: false, title: 'Aloud', backgroundColor: '#17142b', ...(mac ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 18, y: 18 } } : { frame: false, icon: path.join(ROOT, 'build/icon.png') }),
+    ...(seen ? b : { width: w, height: h }), minWidth: 480, minHeight: 300, show: false, title: 'Aloud', backgroundColor: '#0b0b0d', ...(mac ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 16, y: 16 } } : { frame: false, icon: path.join(ROOT, 'build/icon.png') }),
     webPreferences: { preload: path.join(ROOT, 'src/main/preload.cjs'), contextIsolation: true, sandbox: true, backgroundThrottling: true, spellcheck: false },
   })
   if (mac) win.setWindowButtonVisibility(false)
@@ -61,10 +61,10 @@ function onState(s) {
 function take(next) {
   song = { ...next, key: songKey(next) }; const mine = ++seat, me = song; job?.abort(); job = new AbortController(); const { signal } = job
   const here = () => mine === seat
-  // a kept song is there at once, with the 40 by 40 dots its colours came from. a new one waits a moment, so skipping through ten songs asks for one
+  // a kept song is there at once, with its cover. a new one waits a moment, so skipping through ten songs asks for one
   store.read(me).then(async had => {
     if (!here()) return
-    try { me.art = new Uint8ClampedArray(fs.readFileSync(cover(me))) } catch {}
+    if (fs.existsSync(cover(me))) { me.art = picture(me); me.sharp = nativeImage.createFromPath(cover(me)).getSize().width >= SHARP }
     me.film = film(me); tell('song', wire(me, !!had))
     if (had) return finish(had)
     await new Promise(r => setTimeout(r, 350)); if (!here()) return
@@ -74,16 +74,36 @@ function take(next) {
     }
   })
   const finish = async got => { me.lyrics = got; await dress(me); if (here()) tell('lyrics', wire(me)) }
-  // a song that isn't in the library has no cover here. Apple's public search has it
-  setTimeout(async () => { if (!here() || me.art) return; try { const h = (await searchCatalogue(me, 'us', '', signal))[0]; if (h && here() && !me.art) { const r = await fetch(h.artworkUrl100, { signal }); onArt({ name: me.name, artist: me.artist, data: Buffer.from(await r.arrayBuffer()) }) } } catch {} }, 300)
+  // a song that isn't in the library has no cover here, or one the size of a stamp. Apple's public search has it
+  const get = async u => { const r = await fetch(u, { signal }); if (!r.ok) throw new Error('cover ' + r.status); return Buffer.from(await r.arrayBuffer()) }
+  const ask = async (waits = [300, 4000, 15000, 60000]) => {
+    for (const w of waits) {
+      await new Promise(r => setTimeout(r, w)); if (!here() || me.sharp) return
+      try {
+        const hits = await searchCatalogue(me, 'us', '', signal), near = h => alike(key(h.collectionName || ''), key(me.album)); if (!hits.length) return
+        const urls = [...new Set(hits.sort((a, b) => near(b) - near(a)).map(h => h.artworkUrl100))].slice(0, 8); let url = me.art ? null : urls[0]
+        // one song can be on several records. if there is a small cover, only a bigger copy of that same picture will do
+        if (me.art) { const mine = nativeImage.createFromPath(cover(me)); for (const u of urls) if (unlike(mine, nativeImage.createFromBuffer(await get(u))) < 14) { url = u; break } }
+        if (!url) return; const data = await get(url.replace('100x100', '1200x1200')); if (here() && !me.sharp) onArt({ name: me.name, artist: me.artist, data }); return
+      } catch {}
+    }
+  }
+  ask()
 }
 async function dress(s) { if (settings.romaji && s.lyrics?.lines.some(l => isCJ(l.text)) && !s.lyrics.lines.some(l => l.romaji)) { try { const r = await addRomaji(s.lyrics.lines); s.lyrics.lines.forEach((l, i) => { if (r[i]) l.romaji = r[i] }) } catch (e) { console.error('romaji', e.message) } } }
+// how different two pictures are, 0 to 255
+function unlike(a, b) { if (a.isEmpty() || b.isEmpty()) return 255; const [p, q] = [a, b].map(i => i.resize({ width: 16, height: 16, quality: 'best' }).toBitmap()); let d = 0; for (let i = 0; i < p.length; i++) d += Math.abs(p[i] - q[i]); return d / (p.length * 0.75) }
+const SHARP = 500; let shots = 0
 function onArt(a) {
-  if (!song || a.name !== song.name || song.art) return
+  if (!song || a.name !== song.name || song.sharp) return
   const i = nativeImage.createFromBuffer(Buffer.isBuffer(a.data) ? a.data : Buffer.from(a.data, 'base64')); if (i.isEmpty()) return
-  const b = i.resize({ width: 40, height: 40 }).toBitmap(), p = new Uint8ClampedArray(b.length); for (let k = 0; k < b.length; k += 4) { p[k] = b[k + 2]; p[k + 1] = b[k + 1]; p[k + 2] = b[k]; p[k + 3] = 255 }
-  song.art = p; tell('art', { key: song.key, art: p }); try { fs.mkdirSync(covers, { recursive: true }); fs.writeFileSync(cover(song), p) } catch {}
+  const { width: w, height: h } = i.getSize(), n = Math.min(1200, w, h); if (song.art && n < SHARP) return
+  // square, and no bigger than it is ever shown
+  const pic = i.crop({ x: (w - Math.min(w, h)) >> 1, y: (h - Math.min(w, h)) >> 1, width: Math.min(w, h), height: Math.min(w, h) }).resize({ width: n, height: n, quality: 'best' })
+  try { fs.mkdirSync(covers, { recursive: true }); fs.writeFileSync(cover(song), pic.toJPEG(92)) } catch (e) { return console.error('cover', e.message) }
+  song.sharp = n >= SHARP; song.art = picture(song); tell('art', { key: song.key, art: song.art })
 }
+const picture = s => `aloud://app/covers/${s.key}.jpg?${++shots}`
 const wire = (s, soon) => ({ key: s.key, name: s.name, artist: s.artist, album: s.album, dur: s.dur, art: s.art || null, film: s.film || null, nudge: settings.nudge[s.key] || 0, romaji: settings.romaji, lyrics: s.lyrics || null, soon })
 // a finished film for this song, if one was put in the films folder. see src/stage/README.md
 function film(s) { try { for (const d of fs.readdirSync(films)) { const f = JSON.parse(fs.readFileSync(path.join(films, d, 'film.json'), 'utf8')); if (new RegExp(f.name, 'i').test(s.name) && s.dur >= f.min && s.dur <= f.max) return `aloud://app/films/${encodeURIComponent(d)}/${f.page || 'index.html'}` } } catch {} return null }
@@ -105,7 +125,7 @@ ipcMain.on('aloud', async (e, type, v) => {
 app.on('second-instance', () => open(true)); app.on('activate', () => open(true))
 app.on('before-quit', () => { quitting = true; player?.stop(); saveNow() }); app.on('window-all-closed', () => { if (!mac || quitting) app.quit() }); app.on('will-quit', () => globalShortcut.unregisterAll())
 app.whenReady().then(() => {
-  serve(films); session.defaultSession.setPermissionRequestHandler((_, __, ok) => ok(false))
+  serve({ films, covers }); session.defaultSession.setPermissionRequestHandler((_, __, ok) => ok(false))
   const view = { label: 'View', submenu: [{ label: 'Full screen', accelerator: mac ? 'Ctrl+Cmd+F' : 'F11', click: () => win?.setFullScreen(!win.isFullScreen()) }, { label: 'Show or hide', accelerator: 'Ctrl+Alt+L', registerAccelerator: false, click: toggle }, ...(app.isPackaged ? [] : [{ role: 'reload' }, { role: 'toggleDevTools' }])] }
   Menu.setApplicationMenu(Menu.buildFromTemplate(mac ? [{ role: 'appMenu' }, view, { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'close' }] }] : [view]))
   globalShortcut.register('Ctrl+Alt+L', toggle)
