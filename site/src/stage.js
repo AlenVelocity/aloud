@@ -19,7 +19,7 @@ export function openStage(host, { still, onLook = () => {}, onLoop = () => {} })
   let size = { w: 1, h: 1, dpr: 1, low: 0, css: 1 }
   const sheet = name => { const c = document.createElement('canvas'); c.className = name; c.hidden = true; host.append(c); return c }
   const paper = sheet('typing'), well = sheet('fall'), typing = openTyping(paper)
-  let line = null, fall = null, diveView = null, asked
+  let line = null, fall = null, diveView = null, dives, asked
 
   // ---- size. The app stops at 1440p too, and draws a look that can't keep up a little smaller.
   function resize() {
@@ -130,26 +130,21 @@ export function openStage(host, { still, onLook = () => {}, onLoop = () => {} })
   // The line that is up and the headings to come, one inside the other, with
   // one camera going through them. All of it is a matter of t: the scrollbar
   // says how far down it is, and t is worked back from that.
-  const GO = 2.46, LAND = 3.21, STEP = 2.71
+  const STEP = 2.71
   function aim(lines, key, tongue = 'latn') {
     const timed = lines.map((text, i) => ({ t: .5 + i * STEP, end: 1.9 + i * STEP, text, words: undefined, explicitEnd: true })), dur = lines.length * STEP + 4
     fall = { tongue, record: score({ key, name: '', artist: '', dur, ...voices({ lines: timed, local: true, timingVersion: 9 }, dur) }), fresh: true }
   }
-  const curve = v => 1 / (1 + Math.exp(-9 * (v - .56))), zero = curve(0), NEAR = .17
-  // Dive speeds up and slows down by itself. This takes that out again, so an
-  // even scroll is an even fall.
-  const moment = p => {
-    if (p <= NEAR) return 1.9 + (GO - 1.9) * Math.sqrt(p / NEAR)
-    const c = Math.min(curve(1), zero + (1 - zero) * (p - NEAR) / (1 - NEAR))
-    return GO + (.56 - Math.log(1 / c - 1) / 9) * (LAND - GO)
-  }
   /** Draws the way from line n to the next, p from 0 to 1. After that, rest is the seconds since it landed. */
   function dive({ n, p, rest = 0 }) {
     if (!fall) return false
-    if (!diveView) { asked ??= load('dive').then(mod => { diveView = mod.open(well) }); return false }
+    if (!diveView) { asked ??= load('dive').then(mod => { dives = mod; diveView = mod.open(well) }); return false }
     setTongue(fall.tongue)
-    if (fall.fresh) { diveView.song(fall.record); fall.fresh = false }
-    const at = n * STEP + (p >= 1 ? LAND + Math.min(rest, 1.4) : moment(.65 * p + .35 * smooth(p)))
+    if (fall.fresh) { diveView.song(fall.record); fall.shots = dives.plan(fall.record); fall.fresh = false }
+    // Dive speeds up and slows down by itself. unfall takes that out again, so
+    // an even scroll is an even fall. The first shot is the colour before line 0.
+    const { go, land } = fall.shots[n + 1], even = Math.min(dives.fall(1), .65 * p + .35 * smooth(p))
+    const at = p >= 1 ? land + Math.min(rest, 1.4) : go + (land - go) * dives.unfall(even)
     diveView.draw(frame(fall.record, well, at, undefined, 1, { still: false }))
     show(well)
     return true

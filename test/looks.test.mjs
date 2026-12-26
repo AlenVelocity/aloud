@@ -126,25 +126,52 @@ test('settings from the last version carry over', () => {
 })
 
 // A canvas that only checks that everything has a place to go. Inside a letter there is always ink.
-function sheet(width, height) {
+// said gets every word that is drawn, and how large the camera has made it.
+function sheet(width, height, said = () => {}) {
+  let size = 1
   const ctx = new Proxy({ canvas: { width, height } }, {
     get: (o, k) => k in o ? o[k]
       : k === 'measureText' ? s => ({ width: s.length * 60, actualBoundingBoxLeft: 0, actualBoundingBoxRight: s.length * 60, actualBoundingBoxAscent: 90, actualBoundingBoxDescent: 0 })
       : k === 'getImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(255) })
-      : (...args) => assert.ok(args.every(v => typeof v !== 'number' || Number.isFinite(v)), `${String(k)}(${args})`),
+      : (...args) => {
+        assert.ok(args.every(v => typeof v !== 'number' || Number.isFinite(v)), `${String(k)}(${args})`)
+        if (k === 'setTransform') size = Math.hypot(args[0], args[1])
+        if (k === 'fillText') said(args[0], size)
+      },
   })
   return { width, height, getContext: () => ctx }
 }
-
-test('Dive keeps the letters it is in, right to the end of a song', async t => {
+async function openDive(t, said) {
   const before = globalThis.OffscreenCanvas
   globalThis.OffscreenCanvas = class { constructor(w, h) { return sheet(w, h) } }
   t.after(() => { globalThis.OffscreenCanvas = before })
-  const { open } = await import('../src/stage/looks/dive.js')
+  const { open } = await import('../src/stage/looks/dive.js'), canvas = sheet(960, 540, said), look = open(canvas)
+  return { song: r => look.song(r), draw: (record, at, still = false) => look.draw(frameFor(record, inks(1, null), canvas, at, at - 1 / 60, { still })) }
+}
+
+test('Dive keeps the letters it is in, right to the end of a song', async t => {
   for (let key = 0; key < 6; key++) {
-    const canvas = sheet(960, 540), look = open(canvas)
-    const record = score({ key: 'end' + key, name: 'Soundcheck', artist: 'Aloud', dur: 16, lines: ['Check one two', 'The kettle is on', 'Leave the light on'].map((text, i) => ({ t: 1 + i * 3, end: 3 + i * 3, text })) })
+    const look = await openDive(t)
+    const record = score({ key: 'end' + key, name: 'Soundcheck', artist: 'Aloud', dur: 16 + key * 6, lines: ['Check one two', 'The kettle is on', 'Leave the light on'].map((text, i) => ({ t: 1 + i * 3, end: 3 + i * 3, text })) })
     look.song(record)
-    for (let at = 0; at < 16; at += .1) look.draw(frameFor(record, inks(1, null), canvas, at, at - .1))
+    for (let at = 0; at < 18 + key * 6; at += .1) { look.draw(record, at); look.draw(record, at, true) }
+  }
+})
+
+test('with time to spare Dive falls in one go, even out of a held note', async t => {
+  const word = (text, t, end) => ({ text, t, end, release: end })
+  for (let key = 0; key < 12; key++) {
+    let size = 0
+    const look = await openDive(t, (text, k) => { if (/one/i.test(text)) size = k })
+    const record = score({ key: 'fall' + key, name: 'Soundcheck', artist: 'Aloud', dur: 16, vocals: [], lines: [
+      { t: .2, end: 2, text: 'Check' }, { t: 2.2, end: 5, text: 'number one', words: [word('number', 2.2, 2.6), word('one', 2.6, 5)] }, { t: 8, end: 10, text: 'The kettle' }, { t: 10.2, end: 15, text: 'is on' }] })
+    look.song(record)
+    const way = []
+    for (let at = 5.02; at < 7.9; at += 1 / 60) { look.draw(record, at); way.push(Math.log(size)) }
+    // It may dive in or pull out. Either way it speeds up once.
+    const speed = way.slice(1).map((v, i) => (v - way[i]) * 60 * Math.sign(way.at(-1) - way[0])), top = speed.indexOf(Math.max(...speed))
+    let most = 0
+    for (const v of speed.slice(0, top)) { assert.ok(v > most - .06, `song ${key} slows from ${most.toFixed(2)} to ${v.toFixed(2)}`); most = Math.max(most, v) }
+    assert.ok(most > 1)
   }
 })

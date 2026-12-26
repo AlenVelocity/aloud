@@ -1,6 +1,7 @@
 // The whole song is one camera move through its own letters. Every line sits
 // inside the ink of the one before it, so the type of one is the ground of
-// the next and there is no outside.
+// the next and there is no outside. Where nobody sings it is dots that fill up,
+// and the camera falls through those.
 //
 // plan() cuts the song into shots and decides how the camera gets from each
 // to the next. geometry() sets a shot's type and finds where in it the camera
@@ -28,6 +29,12 @@ export function spiral(nest, turn) {
   return { x: still[0], y: still[1], depth, turn: -turn, at: u => about(still[0], still[1], Math.exp(depth * u), -turn * u) }
 }
 
+// One fall from start to finish, 0 to 1: it only gets faster until it is well
+// past the middle, and then it settles. unfall() is the way back.
+const slope = v => 1 / (1 + Math.exp(-9 * (v - .56))), foot = slope(0)
+export const fall = x => (slope(x) - foot) / (1 - foot)
+export const unfall = k => .56 - Math.log(1 / (foot + (1 - foot) * k) - 1) / 9
+
 const LIGHT = [0, 1, 5], DARK = [2, 3, 4], isLight = c => LIGHT.includes(c)
 const HOLES = /[abdegopqrABDOPQR04689&@口日目田国回中四西白百間聞面夜電車音言話語者春昔]/
 const LEANS = /^(a|an|the|to|of|in|on|at|and|or|but|my|your|his|her|our|for|with|is|i|i'm|you're|that|so|no)$/i
@@ -52,6 +59,23 @@ function stops(line) {
   }))
 }
 
+// Where nobody sings, dots fill up and the camera falls through a full one.
+// A short pause fills three side by side. A longer one counts down: inside the
+// dot it falls through there is one less, and inside the last is the next line.
+// A song ends on a full stop.
+function pause(from, until, last) {
+  const long = until - from, slow = last ? 14 : 8
+  if (!last && long < 10) {
+    const go = until - Math.min(1.5, long * .3), each = (go - from) / 3
+    return [{ t: from, end: go, dots: [0, 1, 2].map(i => ({ t: from + i * each, end: from + (i + 1) * each })) }]
+  }
+  const n = last ? Math.max(1, Math.round(long / slow)) : Math.max(3, Math.min(12, Math.round(long / slow))), each = long / n
+  return Array.from({ length: n }, (_, i) => {
+    const t = from + i * each, end = t + each - Math.min(1.7, each * .36)
+    return { t, end, dots: Array.from({ length: last ? 1 : n - i }, (_, k) => k ? {} : { t, end }) }
+  })
+}
+
 /** Cuts a song into shots. Each has a cue, by which the camera has landed on it. */
 export function plan(record) {
   const { seed, scenes, vocals } = record, shots = []
@@ -66,12 +90,17 @@ export function plan(record) {
     const mine = vocals.filter(v => v.of === s.index)
     const add = (line, more) => shots.push({ line, cue: line.t, end: line.end, scene: s, under: [], ...more })
     if (s.title) {
-      // A long break keeps falling, from the name into the singer and back.
-      const n = Math.max(1, Math.round((s.until - s.t) / 6)), each = (s.until - s.t) / n
-      for (let i = 0; i < n; i++) {
-        const t = s.t + i * each, other = i % 2 && record.artist
-        add({ ...s, t, end: t + Math.min(each * .4, 2.4), text: other ? record.artist : s.text, romaji: other ? record.name : s.romaji }, { title: true })
+      const only = scenes.length === 1, long = s.until - s.t, last = s === scenes.at(-1)
+      // The name is there once, when the song starts. Without any words it is
+      // all there is, so the camera falls from the name into the singer and back.
+      const named = s.index ? 0 : only || long < 9.5 ? long : 4.5, n = only ? Math.max(1, Math.round(long / 6)) : 1
+      for (let i = 0; i < n && named; i++) {
+        const each = named / n, t = s.t + i * each, other = i % 2 && record.artist
+        add({ ...s, t, end: t + Math.min(each * .5, 3), text: other ? record.artist : s.text, romaji: other ? record.name : s.romaji }, { title: true })
       }
+      if (named < long) for (const { dots, ...p } of pause(s.t + (named || .65), s.until + (last ? .6 : 0), last)) add({ ...p, text: '' }, { dots })
+      // Inside the last dot there is only its colour.
+      if (last && !only) add({ t: s.until + .6, end: s.until + .6, text: '' }, { blank: true })
       continue
     }
     const under = mine.filter(v => v.kind === 'under')
@@ -125,11 +154,12 @@ export function plan(record) {
     // How the camera gets here.
     let kind
     if (p.blank) kind = 'pull'
+    else if (p.dots) kind = lastKind === 'dive' ? 'roll' : 'dive'
     else if (s.step > 0) kind = lastKind === 'dive' ? 'roll' : 'dive'
     else if (s.scene.hook && !s.hollow && s.count > 0 && !long) kind = 'echo'
     else {
       const table = { dive: taste.dive, roll: taste.roll, hole: HOLES.test(p.line.text) || p.hollow ? taste.hole : 0, pull: long ? 0 : taste.pull * (p.end - p.cue > 3.5 ? .35 : 1) }
-      if (s.kind === 'answer') table.pull = 0
+      if (s.kind === 'answer' || s.dots) table.pull = 0
       if (Object.values(table).filter(Boolean).length > 1) table[lastKind] = 0
       kind = pick(table, 20)
     }
@@ -177,12 +207,14 @@ export function plan(record) {
     const next = shots[i + 1]
     if (!next) return
     const land = next.land ?? next.cue, gap = Math.max(0, land - s.end)
-    const most = next.way.copies.length ? .62 : gap > 1.3 ? .75 : .5
+    // Between two lines it is a quick move. With time to spare it is one long
+    // fall, from when the voice stops until the next line.
+    const most = mix(next.way.copies.length ? .62 : .5, Math.min(gap, 3.4), clamp((gap - .7) / .8))
     const heard = s.line.words?.at(-1)?.t ?? s.cue + (s.end - s.cue) * .5
     s.go = Math.min(land - .1, Math.max(land - Math.min(most, Math.max(.22, gap + .14)), heard + .14, s.cue + .12))
+    if (s.dots) s.go = s.end
     if (s.blank) s.go = Math.max(0, land - 1.4)
     s.land = land
-    s.near = s.title || gap > 1.3 ? .56 * clamp((s.go - s.end) / 2.2) : 0
   })
   return shots
 }
@@ -329,7 +361,8 @@ export function open(canvas) {
     if (laid.has(i)) return laid.get(i)
     const s = shots[i], next = shots[i + 1], { w, h, box } = f
     let g = { set: { pieces: [], reading: [] }, copies: [], x: 0, y: 0, w, h }
-    if (!s.blank) {
+    if (s.dots) g = { copies: [], ...row(s.dots, box) }
+    else if (!s.blank) {
       // Leave the camera room to creep in, and more of it for a long note.
       const held = Math.max(0, ...(s.line.words ?? []).map(v => (v.release ?? v.end) - v.t))
       const shy = next?.way.pull ? .01 : Math.min(.09, .02 + .016 * (s.end - s.cue) + (held > .7 ? .03 : 0))
@@ -348,6 +381,20 @@ export function open(canvas) {
     return g
   }
 
+  // Dots side by side, or under each other in a tall window. Many of them take more rows.
+  function row(dots, box) {
+    const n = dots.length, wide = box.w > box.h, long = wide ? box.w : box.h, short = wide ? box.h : box.w
+    const lines = Math.ceil(n / 5), per = Math.ceil(n / lines), size = Math.min(long / (per * 1.3 - .3), short / (lines * 1.3 - .3) * .8, long * .26)
+    const pieces = dots.map((d, i) => {
+      const line = Math.floor(i / per), of = Math.min(per, n - line * per)
+      const a = (i % per - (of - 1) / 2) * size * 1.3, b = (line - (lines - 1) / 2) * size * 1.3
+      return { ...d, dot: true, i, x: box.x + box.w / 2 + (wide ? a : b) - size / 2, y: box.y + box.h / 2 + (wide ? b : a) + size / 2, w: size, h: size, top: size }
+    })
+    const x = Math.min(...pieces.map(p => p.x)), y = Math.min(...pieces.map(p => p.y - p.top))
+    return { set: { pieces, reading: [] }, x, y, w: Math.max(...pieces.map(p => p.x + p.w)) - x, h: Math.max(...pieces.map(p => p.y)) - y }
+  }
+  const full = (p, t) => p.end ? clamp((t - p.t) / (p.end - p.t)) : 0
+
   // What must fit inside the letter it sits in. Just the type is enough, and
   // then the edges of that letter stay in sight around it. Some fill the screen.
   function clear(i, f) {
@@ -360,7 +407,12 @@ export function open(canvas) {
   function geometry(i, f) {
     if (known.has(i)) return known.get(i)
     const s = shots[i], next = shots[i + 1], { w, h } = f, g = layout(i, f), { set } = g
-    if (!s.blank) {
+    if (s.dots) {
+      // Through the middle of the one that is full last.
+      const p = g.host = set.pieces.findLast(p => p.end), { x, y, w: a, h: b } = clear(i + 1, f)
+      const reach = Math.max(...[x, x + a].flatMap(x => [y, y + b].map(y => Math.hypot(x - w / 2, y - h / 2))))
+      g.door = { x: p.x + p.w / 2, y: p.y - p.top / 2, s: p.w / 2 * .96 / reach, turn: next.way.turn }
+    } else if (!s.blank) {
       const find = chart(set, w, h)
       const r = n => rand(record.seed + i * 131, n)
       const seek = (way, turn, n, options) => {
@@ -442,15 +494,13 @@ export function open(canvas) {
   function along(i, t, f, creeping = false) {
     const s = shots[i], path = way(i, f)
     if (!path || s.blank && t < s.go) return 0
-    const life = Math.max(.2, s.end - s.cue), lived = Math.max(0, t - s.cue) / life
+    // It is never quite still, and it is still moving when it lets go.
+    const life = Math.max(.2, s.go - s.cue), lived = Math.max(0, t - s.cue) / life
     const wish = 1.04 + .04 * Math.min(4.5, life)
     const far = path.depth < 0 ? -Math.log(wish) : Math.min(Math.log(wish), s.under.length ? .04 : 9, path.most / 1.15)
-    let u = far / path.depth * Math.min(lived, 1.15)
-    // With time to spare, the camera is already on its way.
-    if (s.near) u += s.near * clamp((t - s.end) / (s.go - s.end)) ** 2
-    if (t <= s.go || creeping) return u
-    const x = (t - s.go) / (s.land - s.go), curve = v => 1 / (1 + Math.exp(-9 * (v - .56))), zero = curve(0)
-    return 1 - (1 - u) * (1 - (curve(x) - zero) / (1 - zero))
+    const creep = (s.dots ? .26 : far / path.depth) * (lived < 1 ? lived : 1.15 - .15 * Math.exp((1 - lived) / .15))
+    if (t <= s.go || creeping) return creep
+    return 1 - (1 - creep) * (1 - fall((t - s.go) / (s.land - s.go)))
   }
 
   // A note held is a breath: the camera leans in, or back, and lets go on the release.
@@ -461,8 +511,10 @@ export function open(canvas) {
       const w = p.word, end = w && (w.release ?? w.end), long = end - w?.t
       if (!w || !(long > .55) || t < w.t || p.i && g.set.pieces[p.i - 1].word === w) continue
       const last = p.i === g.set.pieces.length - 1, back = last && s.inhale
-      const full = v => 1 - Math.exp(-2.4 * Math.max(0, v - .08))
-      const k = t < end ? full(t - w.t) : full(long) * Math.exp(-11 * (t - end)) * Math.cos(9 * (t - end))
+      const lung = v => 1 - Math.exp(-2.4 * Math.max(0, v - .08))
+      // The last word of a line lets go on the way down. Springing back first would be a stumble.
+      const left = s.land && w === g.set.pieces.at(-1).word ? 1 - fall(Math.max(0, t - s.go) / (s.land - s.go)) : 0
+      const k = t < end || left ? lung(Math.min(long, t - w.t)) * (left || 1) : lung(long) * Math.exp(-11 * (t - end)) * Math.cos(9 * (t - end))
       // The creep has moved the type since it was set. Lean from where it is now.
       now ??= way(i, f)?.at(along(i, Math.min(t, s.go ?? t), f, true)) ?? SAME
       const q = times(now.a, [p.ox, p.oy]), turn = .04 * (i % 2 ? 1 : -1)
@@ -493,23 +545,40 @@ export function open(canvas) {
     c.fillText(p.text, p.left, 0)
   }
 
+  // A dot is a ring until its time comes, and then it fills from the middle.
+  function dot(p, m, t, { type, width }) {
+    const x = p.x + p.w / 2, y = p.y - p.top / 2, r = p.w / 2, k = full(p, t)
+    move(m)
+    c.fillStyle = c.strokeStyle = type
+    c.lineWidth = width
+    c.beginPath()
+    c.arc(x, y, k < 1 ? r - width / 2 : r, 0, 7)
+    if (k < 1) c.stroke()
+    else c.fill()
+    if (!k || k === 1) return
+    c.beginPath()
+    c.arc(x, y, r * k, 0, 7)
+    c.fill()
+  }
+
   function lettering(i, m, t, f, { ground, type, settled = false, plain = false, past = false } = shots[i]) {
     const s = shots[i], g = geometry(i, f), scale = sizeOf(m)
     if (g.w * scale < 7) return
     c.globalAlpha = smooth((g.w * scale - 7) / 12)
     const width = Math.max(2 * f.dpr, Math.min(f.w, f.h) * .009)
-    const full = { type: shade(ground, type, 1), ground: shade(ground, type, s.floods && !plain && !settled || s.floods && past ? smooth((t - s.go) / (s.land - s.go) * 2.6) : 0), hollow: s.hollow, width }
+    const look = { type: shade(ground, type, 1), ground: shade(ground, type, s.floods && !plain && !settled || s.floods && past ? smooth((t - s.go) / (s.land - s.go) * 2.6) : 0), hollow: s.hollow, width }
     for (const p of g.set.pieces) {
       const x = p.x * m.a[0] - p.y * m.a[1] + m.b[0], y = p.x * m.a[1] + p.y * m.a[0] + m.b[1], far = (p.w + p.h) * scale
       if (x < -far || y < -far || x > f.w + far || y > f.h + far) continue
-      if (settled || plain || !p.word) { word(p, m, 1, full); continue }
+      if (p.dot) { dot(p, m, t, look); continue }
+      if (settled || plain || !p.word) { word(p, m, 1, look); continue }
       const since = t - p.onset, on = clamp((since + .03) / .06)
       const kick = 1 + Math.min(p.give, .095) * smooth((since + .045) / .045) * Math.exp(-8 * Math.max(0, since))
-      if (s.live === 'kick') word(p, m, kick, full)
-      else if (s.live === 'tone') word(p, m, kick, { ...full, type: shade(ground, type, .3 + .7 * on) })
+      if (s.live === 'kick') word(p, m, kick, look)
+      else if (s.live === 'tone') word(p, m, kick, { ...look, type: shade(ground, type, .3 + .7 * on) })
       else if (s.live === 'seeds') {
         const k = out((since + .05) / .14)
-        word(p, m, mix(.13, 1, k) * (since > 0 ? kick : 1), { ...full, width: full.width * mix(3, 1, k) })
+        word(p, m, mix(.13, 1, k) * (since > 0 ? kick : 1), { ...look, width: look.width * mix(3, 1, k) })
       } else {
         // Pull back out of the stroke until it is a word.
         const k = out((since + .05) / .13)
@@ -519,12 +588,12 @@ export function open(canvas) {
         c.beginPath()
         c.rect(p.x - 2, p.y - p.top - 2, p.w + 4, p.h + 4)
         c.clip()
-        word(p, m, mix(7, 1, k), full)
+        word(p, m, mix(7, 1, k), look)
         c.restore()
       }
     }
-    c.fillStyle = full.type
-    for (const p of g.set.reading) word(p, m, 1, { ...full, hollow: false })
+    c.fillStyle = look.type
+    for (const p of g.set.reading) word(p, m, 1, { ...look, hollow: false })
     c.globalAlpha = 1
   }
 
@@ -612,28 +681,40 @@ export function open(canvas) {
       }
       q = m
       depth = 0
+      let window
       for (let i = k + 1; i < Math.min(shots.length, k + 3); i++) {
         if (shots[i].way.pull) break
         const host = geometry(i - 1, f).host, live = shots[i - 1].live
         if (!f.still && host?.word && t < host.onset + .06 && (live === 'seeds' || live === 'stroke')) break
+        // What is inside a dot shows as far as the dot is full.
+        if (host?.dot && !full(host, t)) break
+        if (host?.dot && full(host, t) < 1) window = { m: q, x: host.x + host.w / 2, y: host.y - host.top / 2, r: host.w / 2 * full(host, t) }
         const path = way(i - 1, f)
-        path.steps.forEach((step, n) => seen.push({ i, m: after(q, step), depth: depth + (n + 1) / 9, copy: shots[i].way.copies[n] }))
+        path.steps.forEach((step, n) => seen.push({ i, m: after(q, step), depth: depth + (n + 1) / 9, copy: shots[i].way.copies[n], window }))
         q = after(q, path.to)
         if (sizeOf(q) < .004) break
-        seen.push({ i, m: q, depth: ++depth })
+        seen.push({ i, m: q, depth: ++depth, window })
       }
       seen.sort((a, b) => a.depth - b.depth)
       const outer = seen[0].copy ?? shots[seen[0].i]
       c.fillStyle = shade(outer.ground, outer.type, 0)
       c.fillRect(0, 0, w, h)
       for (const o of seen) {
+        if (o.window) {
+          c.save()
+          move(o.window.m)
+          c.beginPath()
+          c.arc(o.window.x, o.window.y, o.window.r, 0, 7)
+          c.clip()
+        }
         lettering(o.i, o.m, t, f, { ...(o.copy ?? shots[o.i]), settled: f.still, plain: !!o.copy || o.past, past: !!o.past })
+        if (o.window) c.restore()
         if (o.i === k && !o.copy && here.under.length) company(k, o.m, t, f)
         if (o.i === k - 1 && !o.copy && back.under.length) company(k - 1, o.m, t, f)
       }
       c.setTransform(1, 0, 0, 1, 0, 0)
       // Set the shot after next while nothing is moving, one a frame.
-      for (let i = k + 1; i < Math.min(shots.length, k + 4); i++) if (!known.has(i)) { geometry(i, f); break }
+      if (!k || t > back.land) for (let i = k + 1; i < Math.min(shots.length, k + 4); i++) if (!known.has(i)) { geometry(i, f); break }
     },
     close() { known.clear() },
   }

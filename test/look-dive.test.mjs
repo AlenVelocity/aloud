@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { voices } from '../src/shared/timing.js'
 import { score } from '../src/stage/kinetic/score.js'
-import { plan, spiral } from '../src/stage/looks/dive.js'
+import { plan, spiral, fall, unfall } from '../src/stage/looks/dive.js'
 
 const { song, r } = JSON.parse(readFileSync(new URL('../tools/looks/demo.json', import.meta.url), 'utf8'))
 const recordFor = name => score({ ...song, key: name, name, ...voices(r, song.dur) })
@@ -40,4 +40,41 @@ test('a song is planned the same way every time, and differently from another', 
   const kinds = name => plan(recordFor(name)).map(s => s.way?.kind + s.live).join()
   assert.equal(kinds('One'), kinds('One'))
   assert.notEqual(kinds('One'), kinds('Two'))
+})
+
+const at = (...times) => times.map(([t, end], i) => ({ t, end, text: 'line number ' + i }))
+const cut = (dur, lines) => plan(score({ key: 'pause', name: 'Soundcheck', artist: 'Aloud', dur, vocals: [], lines }))
+
+test('the name comes once, and wherever nobody sings there are dots', () => {
+  const shots = cut(120, at([20, 23], [30, 33], [63, 66], [68, 71], [100, 103]))
+  assert.equal(shots.filter(s => s.title).length, 1)
+  assert.equal(shots.findIndex(s => s.title), 1, 'at the start')
+  const between = (a, b) => shots.filter(s => s.dots && s.cue >= a && s.cue < b).map(s => s.dots.length)
+  assert.deepEqual(between(0, 20), [3, 2, 1], 'an intro counts down to the first line')
+  assert.deepEqual(between(23, 30), [3], 'a short pause is one row')
+  assert.deepEqual(between(33, 63), [4, 3, 2, 1], 'a long one counts down')
+  assert.deepEqual(between(66, 68), [])
+  assert.deepEqual(between(103, 120), [1], 'a song ends on a full stop')
+  assert.ok(shots.at(-1).blank && shots.at(-1).cue > 120)
+  shots.forEach((s, i) => {
+    if (!s.dots) return
+    const full = s.dots.filter(d => d.end)
+    assert.equal(full.at(-1).end, s.go, 'the camera falls through a dot when it is full')
+    assert.equal(shots[i + 1].ground, s.type)
+    assert.ok(!s.way.pull && !shots[i + 1].way.pull)
+  })
+})
+
+test('a short intro is only the name, and a song without words keeps falling through it', () => {
+  assert.ok(!cut(20, at([8, 11], [12, 19])).some(s => s.dots))
+  const silent = cut(60, [])
+  assert.ok(silent.length > 8 && silent.slice(1).every(s => s.title))
+})
+
+test('one fall gets faster and then slower, and unfall is the way back', () => {
+  const speed = Array.from({ length: 100 }, (_, i) => fall((i + 1) / 100) - fall(i / 100)), top = speed.indexOf(Math.max(...speed))
+  speed.forEach((v, i) => i && assert.ok(i <= top ? v >= speed[i - 1] : v <= speed[i - 1]))
+  assert.equal(fall(0), 0)
+  assert.ok(fall(1) > .97)
+  for (const k of [0, .1, .5, .9, .97]) assert.ok(Math.abs(fall(unfall(k)) - k) < 1e-9)
 })
