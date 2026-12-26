@@ -143,18 +143,21 @@ header p { color: var(--soft) }
 #got { height: clamp(120px, 34svh, 380px); padding: 20px; --gap: 3vw }
 .lead { padding: 0 20px 20px; font-size: 20px; font-weight: 600 }
 #ways { flex: 1; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) }
-#ways article { padding: 24px 20px 32px; background: var(--loud); color: var(--on) }
-#ways article + article { background: var(--room); color: var(--words) }
+/* The visitor's own system comes first, so the colours go by place and not by name. */
+#ways article { --back: var(--loud); --ink: var(--on); --key: var(--room); --cap: var(--words); padding: 24px 20px 32px; background: var(--back); color: var(--ink) }
+#ways article + article { --back: var(--room); --ink: var(--words); --key: var(--words); --cap: var(--room) }
 #ways h3 { height: 96px; margin-bottom: 20px }
-#ways article > p, #ways details p { max-width: 58ch }
+#ways article > p, #ways details p { max-width: 58ch; text-wrap: pretty }
 #ways article > * + * { margin-top: 14px }
-#ways .press { background: var(--on); color: var(--loud) }
-#ways article + article .press { width: 100%; height: 72px; background: var(--words); color: var(--room) }
-.command { display: flex; background: var(--on); color: var(--loud); height: 64px }
-.command code { flex: 1; min-width: 0; padding: 0 28px 0 18px; overflow-x: auto; white-space: nowrap; font: 500 14px/64px ui-monospace, 'SF Mono', Menlo, Consolas, monospace; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent) }
-#ways .command .press { flex: none; width: 128px; background: var(--room); color: var(--words) }
-summary { min-height: 40px; display: inline-flex; align-items: center; font-weight: 650; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .18em; list-style: none }
+#ways .press { height: 64px; background: var(--key); color: var(--cap) }
+.command { display: flex; background: var(--on); color: var(--loud) }
+.command code { flex: 1; min-width: 0; padding: 12px 16px; align-self: center; font: 500 14px/20px ui-monospace, 'SF Mono', Menlo, Consolas, monospace; overflow-wrap: anywhere }
+#ways .command .press { flex: none; width: 128px; height: auto; min-height: 64px }
+#ways .command .press > svg { height: 36px; align-self: center }
+summary { min-height: 40px; display: inline-flex; align-items: center; gap: 10px; font-weight: 650; list-style: none }
 summary::-webkit-details-marker { display: none }
+summary::before { content: ''; width: 9px; height: 12px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); transition: rotate .16s var(--quick) }
+[open] > summary::before { rotate: 90deg }
 details p + p { margin-top: 10px }
 #get :focus-visible { outline-color: currentColor }
 #phone { padding: 12px 20px 28px; font-size: 20px }
@@ -162,9 +165,11 @@ details p + p { margin-top: 10px }
 #phone .press { width: 100%; height: 72px; margin-top: 16px; --gap: clamp(12px, 3.4vw, 44px) }
 footer { padding: 24px 20px; color: var(--soft); font-size: 15px }
 footer p + p { margin-top: 6px; max-width: 70ch }
+.links { display: flex; flex-wrap: wrap; column-gap: 24px }
+.links > * { line-height: 32px }
 
 /* ---- without scripts it is a plain page */
-html:not(.js) :is(#stage, .stop, #track, #sleeve, #pause, [data-room='line'], #roma, #covers, #copy, .live) { display: none }
+html:not(.js) :is(#stage, .stop, #track, #sleeve, #pause, [data-room='line'], #roma, #covers, #copy) { display: none }
 html:not(.js) #deck { display: block; padding: 32px 20px }
 html:not(.js) header { padding: 0 }
 html:not(.js) :is(#panels, #names, .wall, #tongues) { display: block; max-width: 60ch }
@@ -212,7 +217,11 @@ html:not(.js) #ways .press { font-size: 48px }
   #phone { padding: 0 14px 24px; font-size: 18px }
   #ways article { padding: 20px 14px 28px }
   #ways h3 { height: 72px }
-  .command .press { width: 104px }
+  .command code { padding: 12px; font-size: 13px }
+  #ways .command .press { width: 104px }
+  .links { column-gap: 16px }
+  /* Two rows that touch: what is picked in one must not run into the other. */
+  #tongues [aria-checked='true'] { box-shadow: inset 0 3px var(--dock), inset 0 -3px var(--dock) }
   footer { padding: 24px 14px }
 }
 /* A tablet held upright: the same, with taller words, so they don't go flat. */
@@ -263,7 +272,7 @@ html:not(.js) #ways .press { font-size: 48px }
   .js #dock .pulled:not(#jump) > svg { flex: none; width: calc(var(--wide) * var(--tall)); height: var(--tall) }
   #pause { grid-area: 1 / 1; width: 40px; height: 48px; margin: 2px 0 0 -13px; place-self: start }
   #sleeve { grid-area: 2 / 1; height: 104px }
-  header { grid-area: 2 / 2; align-self: start; padding: 0; margin-top: -4px; font-size: 19px; line-height: 1.42; white-space: normal; text-wrap: pretty }
+  header { grid-area: 2 / 2; align-self: start; padding: 0; margin-top: -4px; font-size: 19px; line-height: 1.42; white-space: normal; text-wrap: balance }
   #panels { grid-area: 2 / 3 }
 
   #marks { grid-area: 1 / 1 / 2 / 4; margin: 0 0 4px 36px; position: relative; display: grid; grid-template-columns: repeat(4, 1fr) }
@@ -302,9 +311,21 @@ html:not(.js) #ways .press { font-size: 48px }
   .yours .pulled { padding: 22px 18px; --tall: 32px }
   .yours:has(canvas) .pulled { padding-left: 94px }
 
-  #ways h3 > svg, #ways a.press > svg { flex: none; height: 100%; width: calc(var(--wide) * var(--tall)) }
-  #ways h3 { --tall: 96px }
-  #ways a.press { --tall: 44px }
+  .top { display: flex; align-items: flex-end; gap: 36px; padding: 24px 20px }
+  #got { flex: none; height: auto; padding: 0; --tall: min(34svh - 48px, 17vw); --gap: calc(var(--tall) * .22) }
+  .lead { max-width: 24ch; padding: 0; line-height: 1.3; margin-bottom: -5px }
+  #got > svg, #ways h3 > svg, #ways .press > svg { flex: none; height: var(--tall); width: calc(var(--wide) * var(--tall)) }
+  #ways h3 { height: auto; --tall: 76px }
+  #ways .press { --tall: 36px; align-items: center; justify-content: center }
+  #ways a.press { width: fit-content; padding-inline: 20px }
+  #ways .command .press { width: 140px }
+}
+/* Side by side, the same things sit at the same height. */
+@media (min-width: 1101px) {
+  #ways { grid-template-rows: repeat(4, auto) 1fr }
+  #ways article { display: grid; grid-row: span 5; grid-template-rows: subgrid; justify-items: start }
+  #ways article > h3 { margin-bottom: 4px }
+  .command { justify-self: stretch }
 }
 /* Less desk, and the cover goes. Less again, and the looks take three rows. */
 @media (min-width: 900px) and (max-width: 1407px) and (min-height: 541px) {

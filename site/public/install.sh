@@ -1,13 +1,16 @@
 #!/bin/sh
-# Installs the latest Aloud for macOS into Applications and opens it.
+# Installs the latest Aloud for macOS into Applications, in place of any older
+# one, and opens it.
 #
 #   curl -fsSL https://aloud.alen.is/install.sh | sh
 #
 # Aloud isn't signed with an Apple certificate, so macOS stops a copy that a
 # browser downloaded. It only checks files a browser has marked, and curl
-# doesn't mark them, so a copy installed this way opens straight away. Read
-# this file before running it: it downloads the release from GitHub, checks it
-# against the checksum published with it, copies Aloud.app and does nothing else.
+# doesn't mark them, so a copy installed this way opens straight away.
+#
+# In order: it downloads the release from GitHub, checks it against the checksum
+# published with it, closes Aloud if it is open, deletes the old Aloud.app,
+# copies the new one and opens it. Your settings are kept.
 
 set -eu
 
@@ -64,7 +67,7 @@ main() {
 
   open "$dest/$APP.app"
   say "$APP $version is installed and open. Play something in Apple Music."
-  say "macOS asks once if Aloud may control Music. Allow it: that is how it sees the song."
+  say "macOS will ask if Aloud may control Music. Allow it, or Aloud can't see what's playing."
 }
 
 main "$@"

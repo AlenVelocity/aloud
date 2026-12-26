@@ -2,13 +2,13 @@
 
 # Aloud
 
-Shows the words of whatever Apple Music is playing. The cover colours the room. The words light up as they’re sung. [Try the looks in your browser](https://aloud.alen.is).
+Aloud shows the lyrics to whatever Apple Music is playing, on Mac and Windows. They light up as they’re sung, in colours from the album cover. [Try the looks in your browser](https://aloud.alen.is).
 
 ![Eight looks: Prism, Dive, Stretch, Liquid, Trails, Paper, Coil and Dust, in English, Korean, Japanese and Arabic](docs/looks.jpg)
 
 ## Get it
 
-Aloud needs the Apple Music app. It has no account, and it doesn’t update itself: new versions are on the [releases page](https://github.com/AlenVelocity/aloud/releases/latest).
+You need the Apple Music app. Aloud doesn’t update itself, so look for new versions on the [releases page](https://github.com/AlenVelocity/aloud/releases/latest).
 
 **On a Mac** with Apple silicon and macOS 13 or later, run this in Terminal:
 
@@ -16,11 +16,11 @@ Aloud needs the Apple Music app. It has no account, and it doesn’t update itse
 curl -fsSL https://aloud.alen.is/install.sh | sh
 ```
 
-It downloads the latest release, checks it, puts Aloud in Applications and opens it. [This is all it does](site/public/install.sh). macOS then asks if Aloud may control Music. Allow it: that is how it sees the song.
+[The script](site/public/install.sh) downloads the latest release, checks it, puts it in Applications in place of any older Aloud, and opens it. macOS will ask if Aloud may control Music. Allow it, or Aloud can’t see what’s playing.
 
-You can also download `Aloud-x.y.z-mac-arm64.zip` yourself, unzip it and move Aloud to Applications. There is no Apple developer account behind Aloud, so macOS stops a copy that came through a browser. Open it once, then go to System Settings, Privacy & Security, scroll down to Aloud and press **Open Anyway**.
+You can also download `Aloud-x.y.z-mac-arm64.zip` yourself, unzip it and move Aloud to Applications. macOS blocks it the first time, because it isn’t signed with an Apple developer account. Open it once, then go to System Settings, Privacy & Security, scroll down to Aloud and press **Open Anyway**.
 
-**On Windows**, 64-bit, get [Apple Music from the Microsoft Store](https://apps.microsoft.com/detail/9pfhdd62mxs1), download `Aloud-x.y.z-windows-x64.zip`, unzip the whole folder somewhere it can stay and run `Aloud.exe`. It isn’t signed either, so Windows may warn: **More info**, then **Run anyway**. [WINDOWS.md](WINDOWS.md) has the rest, including what to do if the words are late.
+**On Windows**, 64-bit, get [Apple Music from the Microsoft Store](https://apps.microsoft.com/detail/9pfhdd62mxs1), download `Aloud-x.y.z-windows-x64.zip`, unzip the whole folder somewhere it can stay and run `Aloud.exe`. It isn’t signed either, so Windows may warn you. Press **More info**, then **Run anyway**. [WINDOWS.md](WINDOWS.md) has the rest, including what to do if the words are late.
 
 ### Build it yourself
 
@@ -41,13 +41,13 @@ That makes `dist/Aloud-darwin-arm64/Aloud.app` on a Mac and `dist\Aloud-win32-x6
 | --- | --- |
 | Ctrl+Alt+L, anywhere | show or hide, without taking the keyboard |
 | space | play or pause |
-| left, right | 5 seconds back or on. With shift: last or next song |
+| left, right | 5 seconds back or forward. With shift: previous or next song |
 | , and . | words earlier or later by 0.1 s, remembered for that recording |
 | r | romaji: off, below the original, or on its own |
 | l | open the menu |
-| m, shift+m | next or last look |
-| k | the Lyrics page and back |
-| v | a picture and back |
+| m, shift+m | next or previous look |
+| k | switch to the Lyrics page, or back |
+| v | switch to one of the picture looks, or back |
 | + and − | more or less energy, for the looks that use it |
 | f, or a double click on the cover or background | full screen |
 
@@ -57,13 +57,13 @@ Click a line to go there. Scroll to read ahead. Click Back to song or press Esca
 
 If something else needs Ctrl+Alt+L, quit Aloud and change `shortcut` in `settings.json`. Leave it empty to turn it off. On a Mac the file is in `~/Library/Application Support/Aloud`, on Windows in `%APPDATA%\Aloud`. On a Polish keyboard, for one, AltGr+L is a letter.
 
-In full screen, or while a look is on, the controls step away. Move the pointer to bring them back.
+In full screen, or while a look is on, the controls hide. Move the pointer to bring them back.
 
 ## Looks
 
-The three dots beside the title open the menu. Rest the pointer on a tile and the whole window tries it on. Click to keep it, or move away and it goes back.
+The three dots beside the title open the menu. Rest the pointer on a tile to try it, and click to keep it.
 
-- **Auto** casts every song: one look for the verses, another for the hook, a picture for the long breaks. The same song always gets the same cast, and it only cuts where a line starts.
+- **Auto** picks one look for the verses, another for the hook and a picture for the long breaks. A song gets the same ones every time, and they only change where a line starts.
 - **Lyrics** is the whole song, line by line.
 - **Prism**, **Paper**, **Dive**, **Stretch**, **Coil**, **Liquid**, **Dust** and **Trails** are made of the words, so they need timed lyrics.
 - **Melt**, **Sleeve**, **Iris**, **Slipstream** and **Silk** are pictures. They play under any song, and don’t show the words.
@@ -78,7 +78,7 @@ Aloud keeps one look for songs with words and one for songs without. Both apply 
 
 A song is shown in the language it is sung in. Many have been filed in two languages, or translated, or spelled out, so Aloud weighs up what the title says, what Apple’s copy says, where the song comes from and what most people filed. A song called “Japanese ver.” gets the Japanese words, and the original keeps its own. If the only words around are in the wrong language, Aloud shows none.
 
-**Romaji** in the menu has three places. **Off** is the original alone. **Below** puts the same line in Latin letters under it. **Only** puts those letters in its place, where they are set, timed and moved like any other line. The row takes the name of what it does for the song: Romaji for Japanese, Romaja for Korean, Pinyin for Chinese, Jyutping for Cantonese, Latin for the rest.
+**Romaji** in the menu has three settings. **Off** is the original alone. **Below** puts the same line in Latin letters under it. **Only** puts those letters in its place, where they are set, timed and moved like any other line. The row takes the name of what it does for the song: Romaji for Japanese, Romaja for Korean, Pinyin for Chinese, Jyutping for Cantonese, Latin for the rest.
 
 Aloud spells out Japanese, Korean, Chinese, Cantonese, Cyrillic, Greek and the scripts of India on this computer. Arabic and Hebrew are written without most of their vowels, and Thai doesn’t show where its words end, so those three need a reading from Apple. The row is dimmed when there isn’t one.
 
@@ -112,13 +112,13 @@ Lighting starts off. When enabled, Aloud sends colours and motion values to the 
 
 `npm install`, then `npm start`. `npm test` runs the tests. `npm run pack` makes the app in `dist/`. `npm run release` makes both apps, the two files to hand out and their checksums.
 
-- `players/` reads the music app. The only part that differs between Mac and Windows. [players/README.md](players/README.md)
+- `players/` reads the music app, with one program for Mac and one for Windows. [players/README.md](players/README.md)
 - `src/main/` finds lyrics, spells them out, keeps settings, owns the window.
 - `src/shared/` knows languages and times. The app and the page both use it.
 - `src/page/` keeps time and holds the controls.
 - `src/stage/` draws. [src/stage/README.md](src/stage/README.md) Each look is one file. [src/stage/looks/README.md](src/stage/looks/README.md)
 - `site/` is [the page](https://aloud.alen.is). It runs the looks from `src/`. [site/README.md](site/README.md)
-- `tools/icon.mjs` makes the icons from `build/icon.svg`. `tools/pretend.mjs` is a music app that isn't there, for testing without playing anything. `tools/drive.mjs` talks to a running Aloud.
+- `tools/icon.mjs` makes the icons from `build/icon.svg`. `tools/pretend.mjs` stands in for the music app, so you can test without playing anything. `tools/drive.mjs` talks to a running Aloud.
 
 ## Where the words come from
 
@@ -130,4 +130,4 @@ Lyrics are kept in the app’s own data folder and nowhere else. Aloud sends LRC
 
 ## Licence
 
-[MIT](LICENSE). The typefaces, dictionaries and libraries that come with Aloud have their own, all listed in [CREDITS.md](CREDITS.md). Aloud isn’t made by Apple and has nothing to do with it.
+[MIT](LICENSE). The typefaces, dictionaries and libraries that come with Aloud have their own, all listed in [CREDITS.md](CREDITS.md). Aloud isn’t made by Apple or connected to it.

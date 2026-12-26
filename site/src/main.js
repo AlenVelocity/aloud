@@ -14,7 +14,7 @@ import './get.js'
 const $ = id => document.getElementById(id), html = document.documentElement
 const reduced = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(hover: none)').matches
 const LINE = 0, NAMES = 1, TONGUES = 2, COVER = 3
-const HEADINGS = ['', 'Fifteen looks', 'In the language it’s sung in', 'The cover colours the room', 'Get Aloud']
+const HEADINGS = ['', 'Fourteen looks', 'In the language it’s sung in', 'The colours come from the cover', 'Get Aloud']
 
 // ---- colours. One cover, three pairs, and everything on the page uses them.
 const SEED = 13
@@ -47,7 +47,8 @@ let touched = 0, mine = null, room = -1, look = 'auto', tour = 0, mode = 'both',
 function tellLook(id) {
   if (room !== NAMES) return
   for (const b of $('names').children) { b.classList.toggle('on', b.dataset.id === id); b.setAttribute('aria-checked', String(b.dataset.id === look)) }
-  $('says').textContent = `${lookOf(id).name}: ${lookOf(id).says}${lookOf(id).kind === 'sound' ? '. Needs no lyrics' : ''}.`
+  const l = lookOf(id)
+  $('says').textContent = `${l.name}: ${l.says[0].toLowerCase()}${l.says.slice(1)}.${l.kind === 'sound' ? ' Works without lyrics.' : ''}`
 }
 // While nobody picks one, the looks take turns, a line each.
 const TOUR = LOOKS.map(l => l.id).filter(id => id !== 'auto' && can(id)).sort((a, b) => (a === 'lyrics') - (b === 'lyrics'))
@@ -59,8 +60,7 @@ function rotate() {
   line = now
   stage.look(TOUR[tour])
 }
-const SPELLED = 'Aloud spells this out on your Mac or PC.'
-const how = l => l.read ? SPELLED : l.tongue === 'latn' ? `${l.english} is in Latin letters already.` : `For ${l.english} it needs Apple Music’s own spelling.`
+const how = l => l.read ? `Aloud spells out ${l.english} by itself.` : l.tongue === 'latn' ? `${l.english} is in Latin letters already.` : `${l.english} needs a reading from Apple Music.`
 async function speak() {
   const l = languages[language], song = languageSong(l, mode, turns)
   for (const b of $('tongues').children) { b.classList.toggle('on', b.dataset.id === l.id); b.setAttribute('aria-checked', String(b.dataset.id === l.id)) }
@@ -191,7 +191,7 @@ addEventListener('keydown', e => {
 // how many of them are lit if it is being tapped.
 let typed = null, wait = 0, began = -1e4, writing = false
 const blank = () => ({ at: [], text: '', words: [], caret: true, tongue: 'latn', pair: stage.pair })
-const HOW = { rest: 'Or tap the big words, once each, in your timing.', type: touch ? 'Then press go.' : 'Then stop, or press Enter.', done: 'Solid is your timing. Hollow is a second voice.' }
+const HOW = { rest: 'Or tap the big words in time, one tap each.', type: touch ? 'Press go to play it.' : 'Press Enter or stop typing to play it.', done: 'Played in your timing. Hollow words are a second singer.' }
 const tell = s => { if ($('how').textContent !== s) $('how').textContent = s }
 function stop() { typed = null; clearTimeout(wait); stage.type(null) }
 function cancel() { stop(); tell(mine ? HOW.done : HOW.rest) }
@@ -254,6 +254,8 @@ function write() {
   $('words').focus({ preventScroll: true })
 }
 if (touch) { html.classList.add('touch'); $('stage').append($('words')) }
+// With a pointer the field lies over these words, so Tab only needs the field.
+else { $('start').tabIndex = -1; $('start').setAttribute('aria-hidden', 'true') }
 for (const e of ['resize', 'scroll']) view?.addEventListener(e, fit)
 $('start').onclick = write
 $('words').addEventListener('blur', () => {
@@ -287,7 +289,7 @@ function tap() {
   // The stage only has to know it is the same line still.
   stage.type(typed)
   const left = typed.words.length - typed.lit
-  tell(left > 1 ? `${left} more.` : left ? 'One more.' : 'That’s all of them.')
+  tell(left > 1 ? `${left} more.` : left ? 'One more.' : HOW.done)
   clearTimeout(wait)
   if (!left) wait = setTimeout(perform, 520)
   // Gave up halfway: the rest comes at the same pace.
@@ -302,11 +304,11 @@ function button(host, id, text, more = {}) {
   return b
 }
 function wear(id) {
-  if (!can(id)) { $('says').textContent = `${lookOf(id).name} needs WebGL, which this browser has off.`; return }
   stage.look(id === 'auto' ? TOUR[tour] : id)
   tellLook(id === 'auto' ? TOUR[tour] : id)
 }
 function pickLook(id) {
+  if (!can(id)) { $('says').textContent = `${lookOf(id).name} needs WebGL 2, and there is none here.`; return }
   look = id
   for (const b of $('names').children) b.setAttribute('aria-checked', String(b.dataset.id === id))
   if (id !== 'auto') tour = Math.max(0, TOUR.indexOf(id))
@@ -325,26 +327,28 @@ $('names').addEventListener('pointermove', e => {
   trying = setTimeout(() => { tried = id === 'auto' ? null : id; arrive(); wear(id) }, 130)
 })
 $('names').addEventListener('pointerleave', () => { clearTimeout(trying); over = null; if (tried) { tried = null; if (near === NAMES) wear(look) } })
+for (const [id, label] of [['names', 'Look'], ['tongues', 'Language'], ['covers', 'Cover']]) { $(id).setAttribute('role', 'radiogroup'); $(id).setAttribute('aria-label', label) }
 $('names').replaceChildren()
 for (const l of LOOKS) {
   const b = button($('names'), l.id, l.name)
   b.dataset.pull = ''
   b.setAttribute('role', 'radio')
   b.setAttribute('aria-checked', String(l.id === look))
-  if (!can(l.id)) b.classList.add('off')
+  if (!can(l.id)) { b.classList.add('off'); b.setAttribute('aria-disabled', 'true') }
   b.onclick = () => { tried = null; pickLook(l.id) }
 }
 $('tongues').replaceChildren()
 for (const [i, l] of languages.entries()) {
   const b = button($('tongues'), l.id, l.name, { title: l.english, lang: l.id })
   b.setAttribute('role', 'radio')
-  b.setAttribute('aria-label', l.english)
   b.onclick = () => { language = i; held = true; turns++; arrive(); speak() }
 }
 $('roma').addEventListener('change', e => { mode = e.target.value; held = true; arrive(); speak() })
 let cover = 0
+const YOURS = 'Yours can be any picture. It stays on this device.'
 const pickCover = i => {
   cover = i
+  $('yours').textContent = YOURS
   const c = COVERS[i]
   dye(c.art ??= drawn(c))
   for (const [k, b] of [...$('covers').children].entries()) b.setAttribute('aria-checked', String(k === i))
@@ -361,10 +365,9 @@ for (const [i, c] of COVERS.entries()) {
 }
 const yours = Object.assign(document.createElement('label'), { className: 'yours', innerHTML: '<input type="file" accept="image/*"><span data-pull>Yours</span>' })
 $('covers').append(yours)
-$('yours').textContent = 'Try a picture of yours. It stays on this device.'
 yours.firstChild.onchange = e => { use(e.target.files[0]); e.target.value = '' }
 async function use(file) {
-  if (!file?.type.startsWith('image/')) return
+  if (!file) return
   try {
     const img = await createImageBitmap(file), n = Math.min(img.width, img.height), c = document.createElement('canvas')
     c.width = c.height = Math.min(1200, n)
@@ -376,7 +379,8 @@ async function use(file) {
     small.getContext('2d').drawImage(c, 0, 0, 160, 160)
     yours.querySelector('canvas')?.remove()
     yours.append(small)
-  } catch { pull(yours.querySelector('[data-pull]'), 'Not a picture') }
+    $('yours').textContent = YOURS
+  } catch { $('yours').textContent = 'That file didn’t open as a picture.' }
 }
 // Each list is one stop for Tab. The arrows go through it.
 for (const list of [$('names'), $('tongues'), $('covers')]) {
@@ -422,7 +426,7 @@ function frame(now) {
 for (const e of ['pointerdown', 'keydown', 'scroll', 'resize', 'change']) addEventListener(e, () => { touched = performance.now() }, { passive: true })
 const paused = now => now - touched > 900
 
-$('spelled').textContent = SPELLED
+$('spelled').textContent = how(languages[language])
 $('says').textContent = `${lookOf('auto').says}.`
 pickCover(0)
 // The page opens in Dive, so don't wait for the typefaces to ask for it.

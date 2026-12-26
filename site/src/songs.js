@@ -35,19 +35,20 @@ function make(key, lines, rest, cast, tongue) {
   return { record, sung: { kind: 'timed', dur, ...sung }, dur, cast, tongue, lead: t => record.scenes.findLast(s => s.t <= t + .05) ?? record.scenes[0] }
 }
 
-// The page's own song. Each line is in a look that does what it says.
+// The page's own song. Each line is in a look that does what it says. Two of
+// them have a second voice, which is enough to show what brackets do.
 const OWN = [
   ['Lyrics as loud as the song', 'dive'],
-  ['The words light up (one by one)', 'prism'],
-  ['The whole window (all of it)', 'stretch'],
-  ['This page has no sound (none)', 'liquid'],
+  ['The words light up (as they’re sung)', 'prism'],
+  ['They fill the whole window', 'stretch'],
+  ['This page has no sound (it’s not you)', 'liquid'],
   ['LAST', 'coil'],
 ]
 export function ownSong(touch) {
   let t = .35
   const cast = [], lines = OWN.map(([text, id]) => {
     // Dive moves the whole screen at every word. Said any faster, that flickers.
-    const line = say(text === 'LAST' ? touch ? 'So tap the words (go on)' : 'So type something (anything)' : text, t, { rate: id === 'dive' ? .7 : .85 })
+    const line = say(text === 'LAST' ? touch ? 'So tap the words' : 'So type something' : text, t, { rate: id === 'dive' ? .7 : .85 })
     cast.push({ t: cast.length ? t : 0, id })
     t = line.end + .7
     return line
