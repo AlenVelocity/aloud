@@ -86,6 +86,8 @@ test('Cyrillic, Greek and Indian writing are spelled letter by letter', () => {
   assert.deepEqual(['Де твій ніж і де їжа', 'Где твой зонт', 'Къде е моят чадър, къде е съседът'].map(slavic), ['uk', 'ru', 'bg'])
   assert.deepEqual(['ευχαριστώ', 'μπορώ', 'άγγελος', 'μαϊμού'].map(greek), ['efcharisto', 'boro', 'angelos', 'maimou'])
   assert.deepEqual([['प्यार', 'deva'], ['ज़िंदगी', 'deva'], ['പ്രേമം', 'mlym'], ['ਪਿਆਰ', 'guru']].map(a => indic(...a)), ['pyaar', 'zindagi', 'premam', 'piaar'])
+  const said = { ആണ്: 'aanu', അത്: 'athu', ഞാൻ: 'njaan', എന്റെ: 'ente', കാറ്റ്: 'kaattu', വീട്: 'veedu', പാട്ട്: 'paattu', ഉണ്ട്: 'undu', നെഞ്ചിൽ: 'nenjil', കൊച്ചി: 'kochi', മുത്ത്: 'muthu', തങ്കം: 'thankam', അമ്പലം: 'ambalam', സംഗീതം: 'sangeetham', വെള്ളം: 'vellam', മഴ: 'mazha', ഇഷ്ടം: 'ishtam' }
+  for (const [word, sound] of Object.entries(said)) assert.equal(indic(word, 'mlym'), sound)
 })
 
 test('a whole line is spelled out in its own language', async t => {
