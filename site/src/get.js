@@ -2,7 +2,7 @@
 import { pull } from './pull.js'
 
 const $ = id => document.getElementById(id)
-const REPO = 'AlenVelocity/aloud', FALLBACK = '0.1.0'
+const REPO = 'AlenVelocity/aloud', FALLBACK = '0.1.1'
 const FILES = { mac: v => `Aloud-${v}-mac-arm64.zip`, windows: v => `Aloud-${v}-windows-x64.zip` }
 
 function point(version) {
