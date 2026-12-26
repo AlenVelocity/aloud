@@ -25,8 +25,14 @@ const [out] = await packager({
   appBundleId: 'local.aloud', appCategoryType: 'public.app-category.music', icon: 'build/icon', asar: false, prune: true,
   ignore: f => !needed(f), darwinDarkModeSupport: true,
   extendInfo: { NSAppleEventsUsageDescription: 'Aloud asks Music which song is playing and where it is, to show the words in time.' },
-  win32metadata: { ProductName: 'Aloud', FileDescription: 'Aloud', CompanyName: '' },
+  // Left out, Windows would go on naming GitHub, who made Electron.
+  appCopyright: 'Copyright (c) 2026 alenvelocity',
+  win32metadata: { ProductName: 'Aloud', FileDescription: 'Aloud', CompanyName: 'alenvelocity' },
 })
+
+// The LICENSE that lands beside the app is Electron's. Aloud's own takes its place.
+fs.renameSync(path.join(out, 'LICENSE'), path.join(out, 'LICENSE.electron'))
+fs.copyFileSync('LICENSE', path.join(out, 'LICENSE'))
 
 // Electron brings its own menus in fifty languages. Aloud has them in one.
 function onlyEnglish(dir, ending) {
@@ -40,7 +46,7 @@ if (mac) {
   onlyEnglish(resources, '.lproj')
   onlyEnglish(path.join(app, 'Contents/Frameworks/Electron Framework.framework/Versions/A/Resources'), '.lproj')
   // The app is all anyone gets, so the notices go inside.
-  for (const f of ['LICENSE', 'LICENSES.chromium.html']) fs.copyFileSync(path.join(out, f), path.join(resources, f))
+  for (const f of ['LICENSE', 'LICENSE.electron', 'LICENSES.chromium.html']) fs.copyFileSync(path.join(out, f), path.join(resources, f))
   // Not a real signature, but it lets macOS remember the permission it was given.
   if (process.platform === 'darwin') execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' })
 } else onlyEnglish(path.join(out, 'locales'), '.pak')
