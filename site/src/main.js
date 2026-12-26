@@ -93,7 +93,7 @@ function enter(n) {
 
 // ---- where the page is
 const HOLD = 900, EDGE = .07, STOPS = [...document.querySelectorAll('#track a')]
-let H = 1, base = -1, landed = 0, near = -1, spread = ''
+let H = 1, base = -1, landed = 0, near = -1, spread = '', hand = -1
 function measure() {
   html.style.setProperty('--under', $('dock').offsetHeight + 'px')
   H = $('page').offsetHeight / 4
@@ -105,6 +105,7 @@ function where(now) {
   const y = Math.min(3, Math.max(0, scrollY / H)), closest = Math.round(y)
   const far = y < 3 ? y : 3 + Math.min(1, (scrollY - 3 * H) / Math.max(1, html.scrollHeight - innerHeight - 3 * H)), wide = STOPS.map((_, i) => (1 + 1.7 * Math.max(0, 1 - Math.abs(far - i))).toFixed(2))
   if (wide.join() !== spread) { spread = wide.join(); STOPS.forEach((a, i) => a.style.setProperty('--w', wide[i])) }
+  if (far !== hand) $('hand').style.setProperty('--at', (hand = far).toFixed(4))
   if (closest !== near) {
     near = closest
     // What was started in one room is not carried on in another.
@@ -204,7 +205,14 @@ function perform() {
   began = performance.now()
 }
 function reset() { mine = null; began = -1e4; stage.song(own); tell(HOW.rest) }
+/** A line too long for the field gets smaller, so all of it can be read. */
+function shrink() {
+  const e = $('words')
+  e.style.fontSize = ''
+  if (!touch && e.scrollWidth > e.clientWidth) e.style.fontSize = Math.max(32, parseFloat(getComputedStyle(e).fontSize) * e.clientWidth / e.scrollWidth - .5) + 'px'
+}
 $('words').addEventListener('input', () => {
+  shrink()
   const text = $('words').value, words = wordsOf(text), now = performance.now()
   clearTimeout(wait)
   if (!text.trim()) { stop(); reset(); if (writing) stage.type(typed = blank()); return }
@@ -223,7 +231,7 @@ function done(sure) {
   else wait = setTimeout(() => $('words').blur(), 2400)
 }
 $('say').addEventListener('submit', e => { e.preventDefault(); clearTimeout(wait); done(true) })
-$('words').addEventListener('focus', () => { if (near !== LINE) scrollTo({ top: 0, behavior: 'instant' }) })
+$('words').addEventListener('focus', () => { shrink(); if (near !== LINE) scrollTo({ top: 0, behavior: 'instant' }) })
 // On a phone the keyboard covers half of the page, and the browser scrolls to
 // where it thinks the field is. So the field sits at the very top, out of sight,
 // the stage takes whatever the keyboard leaves, and the letters are typed there.
