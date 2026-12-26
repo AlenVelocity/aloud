@@ -11,10 +11,19 @@ Aloud ships these typefaces under the [SIL Open Font License 1.1](fonts/OFL.txt)
 
 `tools/fonts.py` cut all but the Latin ones down to one weight and the letters Aloud needs.
 
-Lyrics and their times: Apple Music’s copy on this computer, and [LRCLIB](https://lrclib.net) and the people who write them there. What a song is called at home, and missing covers: Apple’s public iTunes Search.
+Lyrics and their times come from Apple Music’s copy on this computer, and from [LRCLIB](https://lrclib.net) and the people who write them there. Song titles in their own language, and covers that are missing, come from Apple’s public iTunes Search.
 
-Code: [xmldom](https://github.com/xmldom/xmldom) (MIT), [Electron](https://www.electronjs.org) (MIT), [BudouX](https://github.com/google/budoux) by Google (Apache 2.0), which finds good places to break Japanese, Chinese and Thai lines, [kuromoji.js](https://github.com/takuyaa/kuromoji.js) by Takuya Asano (Apache 2.0) with the mecab-ipadic dictionary from the Nara Institute of Science and Technology (its notice is in `node_modules/kuromoji/NOTICE.md`), [pinyin-pro](https://github.com/zh-lx/pinyin-pro) by zh-lx (MIT), [to-jyutping](https://github.com/CanCLID/to-jyutping) by CanCLID (BSD 2-Clause) with words from [rime-cantonese](https://github.com/rime/rime-cantonese) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), the table of simplified characters from [OpenCC](https://github.com/BYVoid/OpenCC) (Apache 2.0), [windows-rs](https://github.com/microsoft/windows-rs) by Microsoft and [serde_json](https://github.com/serde-rs/json) (MIT or Apache 2.0).
+Code that ships with Aloud:
+
+- [Electron](https://www.electronjs.org) (MIT)
+- [xmldom](https://github.com/xmldom/xmldom) (MIT)
+- [BudouX](https://github.com/google/budoux) by Google (Apache 2.0) finds good places to break Japanese, Chinese and Thai lines.
+- [kuromoji.js](https://github.com/takuyaa/kuromoji.js) by Takuya Asano (Apache 2.0), with the mecab-ipadic dictionary from the Nara Institute of Science and Technology. Its notice is in `node_modules/kuromoji/NOTICE.md`.
+- [pinyin-pro](https://github.com/zh-lx/pinyin-pro) by zh-lx (MIT)
+- [to-jyutping](https://github.com/CanCLID/to-jyutping) by CanCLID (BSD 2-Clause), with words from [rime-cantonese](https://github.com/rime/rime-cantonese) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))
+- The table of simplified characters from [OpenCC](https://github.com/BYVoid/OpenCC) (Apache 2.0)
+- [windows-rs](https://github.com/microsoft/windows-rs) by Microsoft and [serde_json](https://github.com/serde-rs/json) (MIT or Apache 2.0)
 
 The [Apache License 2.0](licenses/Apache-2.0.txt) covers BudouX, kuromoji.js and OpenCC. The [notices for the Windows player](licenses/player-windows.txt) list what is built into it. The packed app also carries Electron’s and Chromium’s own notices.
 
-Aloud itself is under the [MIT licence](LICENSE). Covers and lyrics belong to the people who made them. The icon and everything else on screen are drawn by code. An LLM wrote the code. No generated images.
+Aloud itself is under the [MIT licence](LICENSE). Covers and lyrics belong to the people who made them. The icon and everything else on screen are drawn by code, with no generated images. An LLM helped with the code.

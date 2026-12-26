@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Aloud: lyrics as loud as the song</title>
-<meta name="description" content="Shows the words of whatever Apple Music is playing, full screen. They light up as they’re sung, and the cover colours the room. For Mac and Windows.">
+<title>Aloud: full-screen lyrics for Apple Music</title>
+<meta name="description" content="A free app for Mac and Windows. It shows the lyrics to whatever Apple Music is playing, lights them up as they’re sung and takes its colours from the cover.">
 <link rel="canonical" href="%SITE%/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="%SITE%/">
 <meta property="og:title" content="Aloud">
-<meta property="og:description" content="Shows the words of whatever Apple Music is playing, full screen. For Mac and Windows.">
+<meta property="og:description" content="Shows the lyrics to whatever Apple Music is playing. Free, for Mac and Windows.">
 <meta property="og:image" content="%SITE%/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -39,7 +39,7 @@
       <button id="sleeve" type="button" aria-label="Next cover"></button>
       <header>
         <h1>Aloud</h1>
-        <p>shows the words of whatever Apple Music is playing.</p>
+        <p>shows the lyrics to whatever Apple Music is playing, on Mac and Windows.</p>
       </header>
       <button id="pause" type="button" aria-label="Pause"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="pause" d="M4.5 4.5Q4.5 2 7 2H11Q13.5 2 13.5 4.5V27.5Q13.5 30 11 30H7Q4.5 30 4.5 27.5ZM18.5 4.5Q18.5 2 21 2H25Q27.5 2 27.5 4.5V27.5Q27.5 30 25 30H21Q18.5 30 18.5 27.5Z"/><path class="play" d="M7 4.9Q7 .8 10.6 2.8L29 13.9Q32.4 16 29 18.1L10.6 29.2Q7 31.2 7 27.1Z"/></svg></button>
 
@@ -50,33 +50,33 @@
             <button id="start" type="button" data-pull="words">Type a line</button>
             <input id="words" form="say" type="text" maxlength="60" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" placeholder=" " aria-label="Type a line" aria-describedby="how">
           </form>
-          <p id="how">Or tap the big words, once each, in your timing.</p>
-          <p class="quiet">The page has a song of its own while nobody types: Lyrics as loud as the song. The words light up, one by one. The whole window, all of it. This page has no sound. So type something.</p>
+          <p id="how">Or tap the big words in time, one tap each.</p>
+          <p class="quiet">Until you type, the page plays five lines of its own: Lyrics as loud as the song. The words light up, as they’re sung. They fill the whole window. This page has no sound, it’s not you. So type something.</p>
         </section>
 
         <section class="panel" data-room="looks">
-          <h2>Fifteen looks</h2>
-          <div id="names" role="radiogroup" aria-label="Look">Auto, Lyrics, Prism, Paper, Dive, Stretch, Coil, Liquid, Dust, Trails, Melt, Sleeve, Iris, Slipstream and Silk.</div>
-          <p id="says">Eight are made of the words, five are pictures, and Lyrics is the whole song, line by line. Auto casts every song for you.</p>
+          <h2>Fourteen looks</h2>
+          <div id="names">Auto, Lyrics, Prism, Paper, Dive, Stretch, Coil, Liquid, Dust, Trails, Melt, Sleeve, Iris, Slipstream and Silk.</div>
+          <p id="says">Lyrics shows the whole song, line by line. Prism to Trails are made of the words, one line at a time. Melt to Silk are pictures, and work without lyrics. Auto picks from all of them to suit the song.</p>
         </section>
 
         <section class="panel" data-room="languages">
           <h2>In the language it’s sung in</h2>
           <div class="wall">
-            <div id="tongues" role="radiogroup" aria-label="Language">Español, Українська, 日本語, 한국어, 中文, 粵語, Ελληνικά, മലയാളം, हिन्दी, العربية and the rest.</div>
+            <div id="tongues">Español, Українська, 日本語, 한국어, 中文, 粵語, Ελληνικά, മലയാളം, हिन्दी, العربية</div>
             <div id="roma" role="radiogroup" aria-labelledby="roman"><span id="roman">Latin</span>
               <label><input type="radio" name="roma" value="off"><span data-pull>Off</span></label>
               <label><input type="radio" name="roma" value="both" checked><span data-pull>Below</span></label>
               <label><input type="radio" name="roma" value="only"><span data-pull>Only</span></label>
             </div>
           </div>
-          <p id="spelled">With romaji below the words, instead of them, or off.</p>
+          <p id="spelled">Aloud can put a reading in Latin letters below the words, or show it on its own.</p>
         </section>
 
         <section class="panel" data-room="cover">
-          <h2>The cover colours the room</h2>
-          <div id="covers" role="radiogroup" aria-label="Cover"></div>
-          <p id="yours">Every colour on the screen comes from it.</p>
+          <h2>The colours come from the cover</h2>
+          <div id="covers"></div>
+          <p id="yours">Every album looks different.</p>
         </section>
       </div>
     </div>
@@ -89,11 +89,13 @@
 </main>
 
 <section id="get" aria-labelledby="got">
-  <h2 id="got" data-pull="words">Get Aloud</h2>
-  <p class="lead">Free and open source. It needs the Apple Music app, and no account.</p>
+  <div class="top">
+    <h2 id="got" data-pull="words">Get Aloud</h2>
+    <p class="lead">Free and open source. You need the Apple Music app.</p>
+  </div>
 
   <div id="phone" hidden>
-    <p>Aloud runs on a Mac or a Windows PC. Send the link to yours. <b id="address">%SITE%</b></p>
+    <p>Aloud runs on Mac and Windows, not on phones. <b id="address">%SITE%</b></p>
     <button class="press" id="send" type="button" data-pull="words">Copy the link</button>
   </div>
 
@@ -102,10 +104,10 @@
       <h3 data-pull>Mac</h3>
       <p>Apple silicon, macOS 13 or later. Paste this into Terminal:</p>
       <div class="command"><code id="curl">curl -fsSL %SITE%/install.sh | sh</code><button class="press" id="copy" type="button" data-pull>Copy</button></div>
-      <p>It downloads the latest release, checks it, puts Aloud in Applications and opens it. <a href="/install.sh">This is all it does</a>. macOS then asks if Aloud may control Music. Allow it: that is how it sees the song.</p>
+      <p><a href="/install.sh">The script</a> downloads the latest release, checks it, puts it in Applications in place of any older Aloud, and opens it. macOS will ask if Aloud may control Music. Allow it, or Aloud can’t see what’s playing.</p>
       <details>
-        <summary>Two other ways</summary>
-        <p><a data-file="mac" href="https://github.com/AlenVelocity/aloud/releases/latest">Download the zip</a>, unzip it and move Aloud to Applications. There’s no Apple developer account behind Aloud, so macOS stops a copy that came through a browser. Open it once, then go to System Settings, Privacy &amp; Security, scroll down to Aloud and press Open Anyway.</p>
+        <summary>Download the zip or build it yourself</summary>
+        <p><a data-file="mac" href="https://github.com/AlenVelocity/aloud/releases/latest">Download the zip</a>, unzip it and move Aloud to Applications. macOS blocks it the first time, because it isn’t signed with an Apple developer account. Open it once, then go to System Settings, Privacy &amp; Security, scroll down to Aloud and press Open Anyway.</p>
         <p>Or <a href="https://github.com/AlenVelocity/aloud#build-it-yourself">build it yourself</a>. On an Intel Mac that’s the only way, and nobody has tried it there yet.</p>
       </details>
     </article>
@@ -113,13 +115,13 @@
       <h3 data-pull>Windows</h3>
       <p>64-bit, with <a href="https://apps.microsoft.com/detail/9pfhdd62mxs1">Apple Music from the Microsoft Store</a>.</p>
       <a class="press" data-pull data-file="windows" href="https://github.com/AlenVelocity/aloud/releases/latest" aria-label="Download for Windows">Download</a>
-      <p>Unzip the whole folder somewhere it can stay and run Aloud.exe. It isn’t signed, so Windows may warn: More info, then Run anyway. If the words run late, <a href="https://github.com/AlenVelocity/aloud/blob/main/WINDOWS.md">there’s a slider for it</a>.</p>
+      <p>Unzip the whole folder somewhere it can stay and run Aloud.exe. It isn’t signed, so Windows may warn you. Press More info, then Run anyway. If the lyrics run late, <a href="https://github.com/AlenVelocity/aloud/blob/main/WINDOWS.md">you can shift them</a>.</p>
     </article>
   </div>
 
   <footer>
-    <p><span id="version">0.1.2</span> · <a href="https://github.com/AlenVelocity/aloud">GitHub</a> · <a href="https://github.com/AlenVelocity/aloud/blob/main/LICENSE">MIT</a> · <a href="https://github.com/AlenVelocity/aloud/blob/main/CREDITS.md">Credits</a> · by <a href="https://alen.is">Alen</a></p>
-    <p>Aloud isn’t made by Apple and has nothing to do with it. An LLM helped with the code.<span class="live"> The looks up there are the app’s own, running in your browser.</span></p>
+    <p class="links"><span>Aloud <span id="version">0.1.2</span> by <a href="https://alen.is">Alen</a></span> <a href="https://github.com/AlenVelocity/aloud">GitHub</a> <a href="https://github.com/AlenVelocity/aloud/blob/main/LICENSE">MIT licence</a> <a href="https://github.com/AlenVelocity/aloud/blob/main/CREDITS.md">Credits</a></p>
+    <p>Aloud isn’t made by Apple or connected to it. An LLM helped with the code.</p>
   </footer>
 </section>
 </body>
