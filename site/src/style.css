@@ -1,0 +1,259 @@
+/* Every colour here comes from the cover that is on, and main.js sets them.
+   These are the ones of the first cover, so the page is right before it runs. */
+@property --room { syntax: '<color>'; inherits: true; initial-value: #c1281e }
+@property --dock { syntax: '<color>'; inherits: true; initial-value: #781047 }
+@property --loud { syntax: '<color>'; inherits: true; initial-value: #ffb0dc }
+@font-face { font-family: 'DM Sans'; font-weight: 100 1000; font-display: swap; src: url('../../fonts/dm-sans.woff2') format('woff2') }
+@font-face { font-family: 'Anton'; font-weight: 400; font-display: swap; src: url('../../fonts/anton.woff2') format('woff2') }
+
+:root {
+  --type: #fff9e9; --on: #17151c; --words: #fff9e9;
+  --soft: color-mix(in oklab, var(--type) 70%, var(--dock));
+  --line: color-mix(in oklab, var(--type) 48%, var(--dock));
+  --deep: color-mix(in oklab, #000 26%, var(--dock));
+  --side: max(28px, env(safe-area-inset-left));
+  --quick: cubic-bezier(.23, 1, .32, 1);
+  transition: --room .35s, --loud .35s, --dock .35s;
+  scroll-behavior: smooth;
+  background: var(--dock);
+  -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent }
+[hidden] { display: none !important }
+body { font: 500 16px/1.45 'DM Sans', system-ui, sans-serif; color: var(--type); background: var(--dock) }
+button, input { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; padding: 0 }
+button, label, summary { cursor: pointer }
+a { color: inherit; text-underline-offset: .18em; text-decoration-thickness: 1px }
+:focus-visible { outline: 3px solid var(--loud); outline-offset: 3px; border-radius: 4px }
+h1, h2, h3 { font-weight: 750; line-height: 1.1; letter-spacing: -.02em }
+.quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.skip { position: fixed; z-index: 9; left: 16px; top: -80px; padding: 12px 18px; background: var(--loud); color: var(--on) }
+.skip:focus { top: 16px }
+
+/* ---- the stage, and the rooms that scroll past under it */
+.js #page { position: relative; height: 400svh; display: flex; flex-direction: column; justify-content: flex-end }
+/* While a phone's keyboard is up, the stage is all there is above it. */
+.writing #stage { z-index: 5; height: var(--seen); translate: 0 var(--off, 0) }
+#stage { position: fixed; inset: 0 0 auto; height: calc(100svh - var(--under, 196px)); background: var(--room); overflow: hidden }
+#show, #show canvas, #tap { position: absolute; inset: 0; width: 100%; height: 100% }
+#show { opacity: 0 }
+.on #show { opacity: 1 }
+#tap { cursor: pointer; touch-action: manipulation }
+#tap:focus-visible { outline-offset: -8px }
+.stop { position: absolute; top: 0; left: 0; width: 1px; height: 1px }
+#looks { top: 100svh } #languages { top: 200svh } #cover { top: 300svh }
+
+/* ---- words that are pulled to fill their box, like Stretch does */
+[data-pull], .pulled { font-family: 'Anton', sans-serif; font-weight: 400; text-transform: uppercase; letter-spacing: 0; line-height: 1 }
+.pulled { position: relative; display: flex; gap: var(--gap, 6px); min-width: 0; min-height: 0 }
+.pulled > svg { flex: var(--wide) 1 0; min-width: 0; height: 100%; overflow: visible; transition: flex-grow .3s var(--quick), scale .2s var(--quick) }
+.pulled text { fill: currentColor }
+/* Something to press: a block of colour with its word in it. The word takes all of the block when it is wanted. */
+.press { display: flex; padding: 14px 16px; background: var(--loud); color: var(--on); text-decoration: none; --gap: 14px }
+@media (hover: hover) {
+  .press:hover > svg { scale: 1 1.24 }
+  .press:hover > svg:first-of-type:not(:last-of-type) { flex-grow: calc(var(--wide) * 2) }
+}
+.press:active > svg { scale: 1 .9 }
+
+/* ---- the dock. It never moves. */
+.js #dock { position: sticky; bottom: 0; z-index: 2 }
+#dock { background: var(--dock) }
+#deck { position: relative; display: grid; grid-template: 36px 96px / 132px minmax(0, 1fr) 44px }
+#sleeve { grid-area: 1 / 1 / 3 / 2; overflow: hidden }
+#sleeve canvas, #covers canvas { display: block; width: 100%; height: 100%; object-fit: cover; transition: scale .2s var(--quick) }
+#sleeve:active canvas, #covers button:active canvas { scale: 1.06 }
+header { grid-area: 1 / 2; align-self: center; padding-left: 20px; font-size: 15px; white-space: nowrap }
+header h1, header p { display: inline; font-size: inherit; letter-spacing: 0; line-height: inherit }
+header p { color: var(--soft) }
+#pause { grid-area: 1 / 3; z-index: 1; display: grid; place-items: center }
+#pause svg { width: 14px; fill: currentColor }
+.play, .paused .pause { display: none }
+.paused .play { display: inline }
+#panels { grid-area: 1 / 2 / 3 / 4; display: grid; grid-template-columns: minmax(0, 1fr); pointer-events: none }
+.js .panel { grid-area: 1 / 1; display: grid; grid-template: 36px 96px / minmax(0, 1fr); opacity: 0; visibility: hidden; transition: opacity .16s, visibility .16s }
+.js .panel.on { opacity: 1; visibility: visible }
+.panel.on > :not(p) { pointer-events: auto }
+.js .panel h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.js .panel > p { grid-area: 1 / 1; place-self: center end; margin-right: 48px; font-size: 15px; color: var(--soft) }
+.js .panel > :is(form, div) { grid-area: 2 / 1; min-width: 0 }
+
+/* Hollow until somebody says it, like every second voice. */
+#say { position: relative; padding: 10px 16px 12px 20px }
+#start { width: 100%; height: 100%; --gap: clamp(22px, 5vw, 76px); cursor: text }
+#start text { fill: transparent; stroke: currentColor; stroke-width: 2.5px; vector-effect: non-scaling-stroke; transition: fill .16s }
+@media (hover: hover) { #start:hover text { fill: currentColor } }
+#words { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0 16px 0 20px; font: 400 76px/1 'Anton', sans-serif; text-transform: uppercase; caret-color: var(--loud) }
+/* Any letter starts a line from any room, so the field is there in all of them. */
+#words { visibility: visible }
+#words:focus { outline: 0 }
+#say:has(#words:is(:focus, :not(:placeholder-shown))) #start { visibility: hidden }
+/* A finger types on the stage itself. The field is only there for the keyboard. */
+.touch #words { inset: 0 0 auto; height: 44px; padding: 0 16px; font-size: 16px; opacity: 0; pointer-events: none; z-index: 1 }
+
+#names { display: flex; flex-wrap: wrap }
+#names button { flex: var(--wide) 1 0; min-width: 0; height: 48px; padding: 11px 9px; color: var(--soft); --gap: 0; transition: color .12s }
+#names button:first-child, #names button:nth-child(9) { padding-left: 20px }
+/* Two rows here, three on a phone. */
+#names::before, #names::after { content: ''; order: 1; flex-basis: 100%; height: 0 }
+#names::after { display: none; order: 3 }
+#names button:nth-child(n + 9) { order: 2 }
+#names .off { opacity: .5 }
+/* Bright is what is playing. A block is what was picked. */
+#names .on { color: var(--type) }
+#names [aria-checked='true'] { background: var(--loud); color: var(--on) }
+.wall { display: grid; grid-template-rows: 48px 48px }
+#tongues { display: flex; justify-content: space-between }
+#tongues button { flex: 1 1 auto; padding: 0 10px; font-size: 24px; font-weight: 700; line-height: 1; color: var(--soft); white-space: nowrap; transition: color .12s }
+#tongues [aria-checked='true'] { background: var(--loud); color: var(--on) }
+#roma { display: flex; max-width: 640px }
+#roman { width: 112px; padding-left: 20px; font-size: 15px; font-weight: 650; line-height: 48px }
+#roma label { position: relative; flex: 1; display: flex }
+#roma input { position: absolute; inset: 0; z-index: 1; opacity: 0; width: 100%; height: 100%; cursor: pointer }
+#roma label .pulled { flex: 1; padding: 11px 12px; color: var(--soft); transition: color .12s }
+#roma :checked + .pulled { background: var(--loud); color: var(--on) }
+#roma :focus-visible + span { outline: 3px solid var(--type); outline-offset: -3px }
+#roma.off { opacity: .42 }
+#roma.off :checked + .pulled { background: none; color: var(--soft) }
+
+#covers { display: flex; margin-left: 20px }
+#covers button, .yours { position: relative; flex: none; width: 96px; height: 96px; overflow: hidden }
+#covers [aria-checked='true']::after { content: ''; position: absolute; inset: auto 0 0; height: 8px; background: var(--type); box-shadow: 0 -2px var(--dock) }
+.yours { flex: 1; background: var(--deep); color: var(--type) }
+.yours .pulled { height: 100%; padding: 20px 18px }
+.yours input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; z-index: 1 }
+.yours canvas { position: absolute; inset: 0 auto 0 0; width: 96px; pointer-events: none }
+.yours:has(canvas) .pulled { padding-left: 114px }
+#dock button:focus-visible, .yours:focus-within, #track a:focus-visible { outline-offset: -3px; outline-color: var(--type); border-radius: 0 }
+
+/* Where you are takes room from where you aren't. */
+#track { display: flex; height: 64px; background: var(--deep) }
+#track a { flex: calc(var(--wide) * var(--w, 1)) 1 0; padding: 14px 12px; color: var(--soft); text-decoration: none; --gap: calc(14px * var(--w, 1)); transition: color .16s }
+#track a:first-child { padding-left: 20px }
+#track a > svg { transition: scale .2s var(--quick) }
+#track a[aria-current] { color: var(--type) }
+#track #jump { color: var(--on); padding: 14px 18px; --gap: 20px }
+#track #jump > svg { transition: flex-grow .3s var(--quick), scale .2s var(--quick) }
+@media (hover: hover) { #track a:not(#jump):hover { color: var(--type) } }
+
+/* ---- getting it */
+#get { position: relative; z-index: 2; min-height: 100svh; display: flex; flex-direction: column; background: var(--dock) }
+#got { height: clamp(120px, 34svh, 380px); padding: 20px; --gap: 3vw }
+.lead { padding: 0 20px 20px; font-size: 20px; font-weight: 600 }
+#ways { flex: 1; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) }
+#ways article { padding: 24px 20px 32px; background: var(--loud); color: var(--on) }
+#ways article + article { background: var(--room); color: var(--words) }
+#ways h3 { height: 96px; margin-bottom: 20px }
+#ways article > p, #ways details p { max-width: 58ch }
+#ways article > * + * { margin-top: 14px }
+#ways .press { background: var(--on); color: var(--loud) }
+#ways article + article .press { width: 100%; height: 72px; background: var(--words); color: var(--room) }
+.command { display: flex; background: var(--on); color: var(--loud); height: 64px }
+.command code { flex: 1; min-width: 0; padding: 0 28px 0 18px; overflow-x: auto; white-space: nowrap; font: 500 14px/64px ui-monospace, 'SF Mono', Menlo, Consolas, monospace; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent) }
+#ways .command .press { flex: none; width: 128px; background: var(--room); color: var(--words) }
+summary { min-height: 40px; display: inline-flex; align-items: center; font-weight: 650; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .18em; list-style: none }
+summary::-webkit-details-marker { display: none }
+details p + p { margin-top: 10px }
+#get :focus-visible { outline-color: currentColor }
+#phone { padding: 12px 20px 28px; font-size: 20px }
+#address { display: block; margin-top: 8px; font: inherit; font-weight: 700; overflow-wrap: anywhere }
+#phone .press { width: 100%; height: 72px; margin-top: 16px; --gap: clamp(12px, 3.4vw, 44px) }
+footer { padding: 24px 20px; color: var(--soft); font-size: 15px }
+footer p + p { margin-top: 6px; max-width: 70ch }
+
+/* ---- without scripts it is a plain page */
+html:not(.js) :is(#stage, .stop, #track, #sleeve, #pause, [data-room='line'], #roma, #covers, #copy, .live) { display: none }
+html:not(.js) #deck { display: block; padding: 32px 20px }
+html:not(.js) header { padding: 0 }
+html:not(.js) :is(#panels, #names, .wall, #tongues) { display: block; max-width: 60ch }
+html:not(.js) .panel { margin-top: 24px }
+html:not(.js) #got { height: auto; font-size: clamp(64px, 11vw, 168px) }
+html:not(.js) #ways h3 { height: auto; font-size: 96px }
+html:not(.js) #ways .press { font-size: 48px }
+
+/* No room for both on one line: what Aloud is gives way to what to do, which is under it. */
+@media (max-width: 1100px) {
+  #deck { grid-template: 36px 96px 30px / 132px minmax(0, 1fr) 44px }
+  #sleeve { height: 132px }
+  #panels { grid-area: 2 / 2 / 4 / 4 }
+  .js .panel { grid-template: 96px 30px / minmax(0, 1fr) }
+  .js .panel > :is(form, div) { grid-area: 1 / 1 }
+  .js .panel > p { grid-area: 2 / 1; place-self: center start; margin: 0; padding-left: 20px }
+  #tongues button { font-size: 19px; padding: 0 6px }
+  #ways { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 820px) {
+  :root { --side: 14px }
+  #deck { grid-template: 52px 123px 28px / 52px minmax(0, 1fr) 44px }
+  #sleeve { grid-area: 1 / 1; height: 52px }
+  header { padding-left: 12px; font-size: 14px; line-height: 1.25; white-space: normal; text-wrap: balance }
+  #panels { grid-area: 2 / 1 / 4 / 4 }
+  .js .panel { grid-template: 123px 28px / minmax(0, 1fr) }
+  .js .panel > p { max-width: 100%; padding: 0 14px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  #say { padding: 14px }
+  #names button { height: 41px; padding: 10px 7px }
+  #names button:nth-child(9) { padding-left: 7px }
+  #names button:nth-child(5n + 1) { padding-left: 14px }
+  #names button:nth-child(5n) { padding-right: 14px }
+  #names::after { display: block }
+  #names button:nth-child(n + 6) { order: 2 }
+  #names button:nth-child(n + 11) { order: 4 }
+  .wall { grid-template-rows: 82px 41px }
+  #tongues { flex-wrap: wrap }
+  #tongues button { height: 41px; min-width: 44px; padding: 0 9px; font-size: 17px }
+  #roma { max-width: none }
+  #roman { width: 84px; padding-left: 14px; font-size: 14px; line-height: 41px }
+  #roma label .pulled { padding: 10px 12px }
+  #covers { display: grid; margin: 0; grid-template-columns: repeat(5, 1fr); grid-template-rows: 78px 45px; height: 123px }
+  #covers button, .yours { width: auto; height: auto }
+  .yours { grid-column: 1 / -1 }
+  .yours canvas { width: 45px }
+  .yours .pulled { padding: 10px 14px }
+  .yours:has(canvas) .pulled { padding-left: 58px }
+  #track { flex-wrap: wrap; height: auto; padding-bottom: env(safe-area-inset-bottom) }
+  #track a { height: 44px; padding: 12px 7px; --gap: calc(6px * var(--w, 1)) }
+  #track a:first-child { padding-left: 14px }
+  #track #jump { flex: 1 0 100%; height: 56px; padding: 12px 14px }
+  #got { height: 104px; padding: 14px; --gap: 3.6vw }
+  .lead { padding: 0 14px 20px; font-size: 18px }
+  #phone { padding: 0 14px 24px; font-size: 18px }
+  #ways article { padding: 20px 14px 28px }
+  #ways h3 { height: 72px }
+  .command .press { width: 104px }
+  footer { padding: 24px 14px }
+}
+@media (max-width: 380px) {
+  .js .panel > p { font-size: 12px }
+  #tongues button { padding: 0 6px }
+}
+/* A phone on its side: the words come first, so the dock is down to two rows. */
+@media (max-height: 540px) {
+  #deck { grid-template: 72px / 72px minmax(0, 1fr) 44px }
+  #sleeve { grid-area: 1 / 1; height: 72px }
+  header, .js .panel > p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  #pause { grid-area: 1 / 3 }
+  #panels { grid-area: 1 / 2 / 2 / 3 }
+  .js .panel { grid-template: 72px / minmax(0, 1fr) }
+  .js .panel > :is(form, div) { grid-area: 1 / 1 }
+  #say { padding: 10px 14px }
+  #names { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none }
+  #names button { flex: none; width: calc(var(--wide) * 30px + 18px); min-width: 0; height: 72px; padding: 20px 9px }
+  #names::before, #names::after { display: none }
+  .wall { display: flex; overflow-x: auto; scrollbar-width: none }
+  #tongues { flex: none; flex-wrap: nowrap }
+  #tongues button { height: 72px }
+  #roma { flex: none; width: 400px }
+  #roman { line-height: 72px }
+  #roma label .pulled { padding: 20px 12px }
+  #covers { display: flex; margin: 0; height: auto }
+  #covers button, .yours { width: 72px; height: 72px }
+  .yours canvas { width: 72px }
+  .yours:has(canvas) .pulled { padding-left: 86px }
+  #track { flex-wrap: nowrap; height: 44px }
+  #track a { height: 44px; padding: 10px 9px }
+  #track #jump { flex: calc(var(--wide) * 1.4) 1 0; height: 44px; padding: 10px 12px }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { scroll-behavior: auto; transition: none }
+  *, ::before, ::after { transition: none !important }
+}

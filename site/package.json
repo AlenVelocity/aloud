@@ -1,0 +1,16 @@
+{
+  "name": "aloud-site",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "languages": "node tools/languages.mjs"
+  },
+  "devDependencies": {
+    "vite": "^8.0.16"
+  }
+}

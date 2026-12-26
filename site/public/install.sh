@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the latest Aloud for macOS into Applications and opens it.
 #
-#   curl -fsSL https://raw.githubusercontent.com/AlenVelocity/aloud/main/site/public/install.sh | sh
+#   curl -fsSL https://aloud-taupe.vercel.app/install.sh | sh
 #
 # Aloud isn't signed with an Apple certificate, so macOS stops a copy that a
 # browser downloaded. It only checks files a browser has marked, and curl
