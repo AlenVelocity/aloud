@@ -5,20 +5,20 @@ import { frameFor } from './frame.js'
 // energy says what that slider does to a look. Without it, the look sets its own.
 // hears: moves with the music. The others only follow the singing.
 export const LOOKS = [
-  { id: 'auto', name: 'Auto', kind: 'any', says: 'Casts every song for you', energy: 'How hard everything moves' },
+  { id: 'auto', name: 'Auto', kind: 'any', says: 'Picks looks to suit the song', energy: 'How hard everything moves' },
   { id: 'lyrics', name: 'Lyrics', kind: 'page', says: 'The whole song, line by line' },
   { id: 'prism', name: 'Prism', kind: 'words', says: 'Printed in plates that slide apart', energy: 'How far the plates slide' },
   { id: 'paper', name: 'Paper', kind: 'words', says: 'Flat colour, heavy type', energy: 'How hard the words land' },
   { id: 'dive', name: 'Dive', kind: 'words', says: 'The next line is inside this one' },
-  { id: 'stretch', name: 'Stretch', kind: 'words', says: 'Every word fights for the room' },
-  { id: 'coil', name: 'Coil', kind: 'words', says: 'Type wrapped round something turning' },
-  { id: 'liquid', name: 'Liquid', kind: 'words', says: 'One body of metal, melting into words' },
-  { id: 'dust', name: 'Dust', kind: 'words', says: 'A third of a million grains', energy: 'How far the beat throws the grains', hears: true },
-  { id: 'trails', name: 'Trails', kind: 'words', says: 'The words feed the machine', energy: 'How fast the echoes run' },
-  { id: 'melt', name: 'Melt', kind: 'sound', says: 'Paint that never dries', energy: 'How hard it boils', hears: true },
+  { id: 'stretch', name: 'Stretch', kind: 'words', says: 'Words stretch to fill the window' },
+  { id: 'coil', name: 'Coil', kind: 'words', says: 'Words wrapped round a turning shape' },
+  { id: 'liquid', name: 'Liquid', kind: 'words', says: 'Words in liquid metal' },
+  { id: 'dust', name: 'Dust', kind: 'words', says: 'Words made of loose grains', energy: 'How far the beat throws the grains', hears: true },
+  { id: 'trails', name: 'Trails', kind: 'words', says: 'Echoes fan out behind the words', energy: 'How fast the echoes run' },
+  { id: 'melt', name: 'Melt', kind: 'sound', says: 'Paint that keeps flowing', energy: 'How hard it boils', hears: true },
   { id: 'sleeve', name: 'Sleeve', kind: 'sound', says: 'The cover comes apart', energy: 'How often it breaks, and how small', hears: true },
-  { id: 'iris', name: 'Iris', kind: 'sound', says: 'Light folding round a ring', energy: 'How wide the music opens it', hears: true },
-  { id: 'slipstream', name: 'Slipstream', kind: 'sound', says: 'Down the tunnel', energy: 'How much the walls bend', hears: true },
+  { id: 'iris', name: 'Iris', kind: 'sound', says: 'A ring of folded light', energy: 'How wide the music opens it', hears: true },
+  { id: 'slipstream', name: 'Slipstream', kind: 'sound', says: 'A tunnel of light', energy: 'How much the walls bend', hears: true },
   { id: 'silk', name: 'Silk', kind: 'sound', says: 'Ribbons of light', energy: 'How high the ribbons swing', hears: true },
 ]
 export const lookOf = id => LOOKS.find(l => l.id === id)
