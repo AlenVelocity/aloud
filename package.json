@@ -1,7 +1,7 @@
 {
   "name": "aloud",
   "productName": "Aloud",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Shows the words of whatever Apple Music is playing.",
   "homepage": "https://github.com/AlenVelocity/aloud",
