@@ -811,10 +811,7 @@ function rasterCopyStrip(text, { hollow = false, romaji = '' } = {}) {
     const rSlot = w / rReps
     ctx.save()
     ctx.globalAlpha = .72
-    for (let i = 0; i < rReps; i++) {
-      ctx.fillText(ru, i * rSlot, h - 14)
-      ctx.fillText('·', i * rSlot + rw + (rSlot - rw) * .45, h - 14)
-    }
+    for (let i = 0; i < rReps; i++) ctx.fillText(ru, i * rSlot, h - 14)
     ctx.restore()
   }
   return canvas

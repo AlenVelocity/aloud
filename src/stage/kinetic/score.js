@@ -45,7 +45,7 @@ export function score(song) {
   }
   seen.clear()
   const { main, note } = titleParts(song.name || '')
-  const reading = [note, credit(song.artist)].filter(Boolean).join(' · ')
+  const reading = [note, credit(song.artist)].filter(Boolean).join(', ')
   let section = 0, since = -Infinity, colour = 0
   function add(line, until, title = false) {
     const id = hash(seed + line.text)
