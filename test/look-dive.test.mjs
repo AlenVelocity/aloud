@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { voices } from '../src/shared/timing.js'
 import { score } from '../src/stage/kinetic/score.js'
 import { plan, spiral, fall, unfall } from '../src/stage/looks/dive.js'
+import { SIGNS } from '../src/stage/looks/signs.js'
 
 const { song, r } = JSON.parse(readFileSync(new URL('../tools/looks/demo.json', import.meta.url), 'utf8'))
 const recordFor = name => score({ ...song, key: name, name, ...voices(r, song.dur) })
@@ -45,24 +46,28 @@ test('a song is planned the same way every time, and differently from another', 
 const at = (...times) => times.map(([t, end], i) => ({ t, end, text: 'line number ' + i }))
 const cut = (dur, lines) => plan(score({ key: 'pause', name: 'Soundcheck', artist: 'Aloud', dur, vocals: [], lines }))
 
-test('the name comes once, and wherever nobody sings there are dots', () => {
+test('the name comes once, and a silence is set in the signs for one', () => {
   const shots = cut(120, at([20, 23], [30, 33], [63, 66], [68, 71], [100, 103]))
   assert.equal(shots.filter(s => s.title).length, 1)
   assert.equal(shots.findIndex(s => s.title), 1, 'at the start')
-  const between = (a, b) => shots.filter(s => s.dots && s.cue >= a && s.cue < b).map(s => s.dots.length)
-  assert.deepEqual(between(0, 20), [3, 2, 1], 'an intro counts down to the first line')
-  assert.deepEqual(between(23, 30), [3], 'a short pause is one row')
-  assert.deepEqual(between(33, 63), [4, 3, 2, 1], 'a long one counts down')
+  const between = (a, b) => shots.filter(s => s.sign != null && s.cue >= a && s.cue < b).map(s => s.sign)
+  // 0 is the hold and 4 the shortest rest, so a higher number is less time to wait.
+  assert.deepEqual(between(0, 20), [0, 1, 2, 3, 4], 'an intro counts down to the first line')
+  assert.deepEqual(between(23, 30), [1, 2], 'a short one needs no hold')
+  assert.deepEqual(between(33, 63), [0, 0, 1, 1, 2, 3, 3, 4], 'a long one takes its time')
   assert.deepEqual(between(66, 68), [])
-  assert.deepEqual(between(103, 120), [1], 'a song ends on a full stop')
-  assert.ok(shots.at(-1).blank && shots.at(-1).cue > 120)
+  assert.deepEqual(between(103, 120), [1, 0], 'a song ends on the hold')
+  const hold = shots.at(-2)
+  assert.ok(shots.at(-1).blank && shots.at(-1).cue > 120 && hold.cue === 115 && hold.go > hold.cue)
   shots.forEach((s, i) => {
-    if (!s.dots) return
-    const full = s.dots.filter(d => d.end)
-    assert.equal(full.at(-1).end, s.go, 'the camera falls through a dot when it is full')
+    if (s.sign == null) return
     assert.equal(shots[i + 1].ground, s.type)
     assert.ok(!s.way.pull && !shots[i + 1].way.pull)
   })
+})
+
+test('the widest spots of a sign are inside it', () => {
+  for (const { w, h, spots } of SIGNS) for (const [x, y, r] of spots) assert.ok(x - r >= -1 && y - r >= -1 && x + r <= w + 1 && y + r <= h + 1 && r > 30, [x, y, r].join())
 })
 
 test('after a wait the next words are already in sight', () => {
@@ -70,13 +75,13 @@ test('after a wait the next words are already in sight', () => {
   const line = (t, a, b) => ({ t, end: t + 2, text: `${a} ${b}`, words: [word(a, t, t + 1), word(b, t + 1, t + 2)] })
   for (let n = 0; n < 60; n++) {
     const shots = plan(score({ key: 'wait' + n, name: 'Soundcheck', artist: 'Aloud', dur: 40, vocals: [], lines: [line(1, 'Check', 'one'), line(3.1, 'Check', 'two'), line(12, 'Leave', 'it'), line(17, 'on', 'tonight'), line(19.2, 'nearly', 'home')] }))
-    shots.forEach((s, i) => { if (i > 1 && s.cue - shots[i - 1].end > 1.3 || shots[i - 1]?.dots) assert.ok(['kick', 'tone'].includes(s.live)); seen.add(s.live) })
+    shots.forEach((s, i) => { if (i > 1 && s.cue - shots[i - 1].end > 1.3 || shots[i - 1]?.sign != null) assert.ok(['kick', 'tone'].includes(s.live)); seen.add(s.live) })
   }
   assert.equal(seen.size, 4, 'the other lines keep every way of arriving')
 })
 
 test('a short intro is only the name, and a song without words keeps falling through it', () => {
-  assert.ok(!cut(20, at([8, 11], [12, 19])).some(s => s.dots))
+  assert.ok(!cut(20, at([8, 11], [12, 19])).some(s => s.sign != null))
   const silent = cut(60, [])
   assert.ok(silent.length > 8 && silent.slice(1).every(s => s.title))
 })

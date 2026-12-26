@@ -17,7 +17,7 @@ A look is one way of putting a song on the whole screen. Each one is a file here
       vocals: [{ t, end, text, romaji, words, kind, of, singer }],
     }
 
-`scenes` cover the whole song, in order, with no gaps: one is on screen from `t` to `until`. The voice stops at `end`. `title` is the song's own name, shown in intros and long breaks. A look may do something else there: Dive says the name once and then lets dots fill up. `hook` is a line that comes back later in the song, `repeat` is one that has been sung before, and both have the same `id` each time. `words` is `[{ text, t, end, release }]` and is only there when real word times are known. `release` is only there when the end of the note was measured. `singer` is `0`, `1`… or `'all'`.
+`scenes` cover the whole song, in order, with no gaps: one is on screen from `t` to `until`. The voice stops at `end`. `title` is the song's own name, shown in intros and long breaks. A look may do something else there: Dive says the name once and then falls through the signs that sheet music has for a silence. `hook` is a line that comes back later in the song, `repeat` is one that has been sung before, and both have the same `id` each time. `words` is `[{ text, t, end, release }]` and is only there when real word times are known. `release` is only there when the end of the note was measured. `singer` is `0`, `1`… or `'all'`.
 
 `cover(image)` is optional. It gives the album cover as a square image, or `null`, before or after `song`. Copy what you need from it.
 

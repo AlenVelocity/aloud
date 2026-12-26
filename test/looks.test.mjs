@@ -142,9 +142,10 @@ function sheet(width, height, said = () => {}) {
   return { width, height, getContext: () => ctx }
 }
 async function openDive(t, said) {
-  const before = globalThis.OffscreenCanvas
+  const { OffscreenCanvas, Path2D } = globalThis
   globalThis.OffscreenCanvas = class { constructor(w, h) { return sheet(w, h) } }
-  t.after(() => { globalThis.OffscreenCanvas = before })
+  globalThis.Path2D = class {}
+  t.after(() => { Object.assign(globalThis, { OffscreenCanvas, Path2D }) })
   const { open } = await import('../src/stage/looks/dive.js'), canvas = sheet(960, 540, said), look = open(canvas)
   return { song: r => look.song(r), draw: (record, at, still = false) => look.draw(frameFor(record, inks(1, null), canvas, at, at - 1 / 60, { still })) }
 }
@@ -173,5 +174,23 @@ test('with time to spare Dive falls in one go, even out of a held note', async t
     let most = 0
     for (const v of speed.slice(0, top)) { assert.ok(v > most - .06, `song ${key} slows from ${most.toFixed(2)} to ${v.toFixed(2)}`); most = Math.max(most, v) }
     assert.ok(most > 1)
+  }
+})
+
+test('through a silence Dive keeps one speed, sign after sign', async t => {
+  for (const until of [13, 21, 48, 180]) for (let key = 0; key < 4; key++) {
+    let size = 0
+    const look = await openDive(t, (text, k) => { if (/kettle/i.test(text)) size = k })
+    const record = score({ key: 'silence' + key, name: 'Soundcheck', artist: 'Aloud', dur: until + 4, vocals: [], lines: [{ t: 1, end: 4, text: 'Check one two' }, { t: until, end: until + 3, text: 'The kettle is on' }] })
+    look.song(record)
+    const way = []
+    for (let at = 3.9; at < until; at += 1 / 60) { size = 0; look.draw(record, at); if (size) way.push(Math.log(size)) }
+    const speed = way.slice(1).map((v, i) => (v - way[i]) * 60), top = Math.max(...speed)
+    assert.ok(way.length > 60 && Math.abs(way.at(-1)) < .1, 'the next line is in sight before it lands, and lands on its cue')
+    speed.forEach((v, i) => {
+      assert.ok(v > -.01, 'it never goes back up')
+      if (i) assert.ok(Math.abs(v - speed[i - 1]) < .08, `a jump from ${speed[i - 1].toFixed(2)} to ${v.toFixed(2)}`)
+      if (i < speed.length - 110) assert.ok(v > top * .93, 'one speed until it settles')
+    })
   }
 })
