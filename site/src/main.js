@@ -40,7 +40,9 @@ function dye(canvas) {
 // ---- the four rooms
 const stage = openStage($('show'), { still: () => reduced.matches, onLook: tellLook, onLoop: turn })
 const own = ownSong(touch)
-let touched = 0, mine = null, room = -1, look = 'auto', tour = 0, language = 0, mode = 'both', held = false, turns = 0
+// Spanish is first in the list, but there is nothing in it to spell out. So the room opens on this one.
+let language = languages.findIndex(l => l.id === 'ml')
+let touched = 0, mine = null, room = -1, look = 'auto', tour = 0, mode = 'both', held = false, turns = 0
 
 function tellLook(id) {
   if (room !== NAMES) return

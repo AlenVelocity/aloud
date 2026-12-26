@@ -14,15 +14,15 @@ import { scriptOf } from '../../src/shared/script.js'
 // brackets is a second voice, and | says where a word ends in the ones that are
 // written without spaces.
 const LINES = [
-  ['ml', 'മലയാളം', 'Malayalam', 'പൂച്ച ഇപ്പോഴും ഉറക്കമാണ് (ഉറക്കമാണ്)'],
-  ['uk', 'Українська', 'Ukrainian', 'Кіт ще спить (ще спить)'],
   ['es', 'Español', 'Spanish', 'El gato sigue dormido (sigue dormido)'],
+  ['uk', 'Українська', 'Ukrainian', 'Кіт ще спить (ще спить)'],
   ['ja', '日本語', 'Japanese', '猫は|まだ|寝ている (寝ている)'],
   ['ko', '한국어', 'Korean', '고양이는 아직 자고 있어 (자고 있어)'],
   ['zh', '中文', 'Chinese', '小猫|还在|睡觉 (还在|睡觉)'],
   ['yue', '粵語', 'Cantonese', '隻貓|仲|瞓緊 (仲|瞓緊)'],
   ['el', 'Ελληνικά', 'Greek', 'Η γάτα κοιμάται ακόμα (κοιμάται ακόμα)'],
-  ['hi', 'हिन्दी', 'Hindi', 'बिल्ली अभी सो रही है (सो रही है)'],
+  ['ml', 'മലയാളം', 'Malayalam', 'പൂച്ച ഇപ്പോഴും ഉറക്കമാണ് (ഉറക്കമാണ്)'],
+  ['hi', 'हिन्दी', 'Hindi', 'बिल्ली अभी भी सो रही है (सो रही है)'],
   ['ar', 'العربية', 'Arabic', 'القطة ما زالت نائمة (نائمة)'],
 ]
 // One line is too short to tell these from their neighbours.
