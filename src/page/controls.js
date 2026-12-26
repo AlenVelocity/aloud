@@ -1,49 +1,102 @@
-// The controls. They are there while the mouse is, and gone a moment later.
-import { isCJ } from '/shared/text.js'
-const $ = q => document.getElementById(q), clockText = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-const PLAY = 'M7.5 4.8v14.4a.9.9 0 0 0 1.4.75l11-7.2a.9.9 0 0 0 0-1.5l-11-7.2a.9.9 0 0 0-1.4.75z', PAUSE = 'M7 4.5h3.2a.6.6 0 0 1 .6.6v13.8a.6.6 0 0 1-.6.6H7a.6.6 0 0 1-.6-.6V5.1a.6.6 0 0 1 .6-.6zM13.8 4.5H17a.6.6 0 0 1 .6.6v13.8a.6.6 0 0 1-.6.6h-3.2a.6.6 0 0 1-.6-.6V5.1a.6.6 0 0 1 .6-.6z'
-const IN = 'M5 5h6v2H7v4H5zM13 17h4v-4h2v6h-6z', OUT = 'M11 11H5V9h4V5h2zM13 13h6v2h-4v4h-2z'
+// Playback, the keys, and when all of it steps out of the way.
+import { makeDial } from './dial.js'
+import { makePanel } from './panel.js'
 
-export function makeControls({ clock, say, info, setNudge, seek }) {
-  let timer = 0, open = false, held = false, noteTimer = 0, full = false, hover = 0, last = -1
-  const set = v => { if (open !== v) { open = v; document.body.classList.toggle('open', v); say('chrome', v) } document.body.classList.toggle('still', !v) }
-  const wake = (ms = 2200) => { set(true); clearTimeout(timer); timer = setTimeout(() => { if (held || document.querySelector('.chrome button:hover, #track:hover') || document.activeElement?.matches?.('.chrome :focus-visible')) wake(1200); else set(false) }, ms) }
-  let mx = null, my = 0
-  addEventListener('mousemove', e => { if (mx == null) { mx = e.screenX; my = e.screenY } else if (Math.abs(e.screenX - mx) + Math.abs(e.screenY - my) > 3) { wake(); mx = e.screenX; my = e.screenY } })
-  addEventListener('focusin', e => { if (e.target.matches?.('.chrome :focus-visible')) wake() })
-  document.documentElement.addEventListener('mouseleave', () => { if (!held) { clearTimeout(timer); timer = setTimeout(() => set(false), 500) } })
-  const act = { play: () => say('do', { cmd: 'toggle' }), next: () => say('do', { cmd: 'next' }), back: () => say('do', { cmd: 'back' }), early: () => setNudge(info().nudge - 0.1), late: () => setNudge(info().nudge + 0.1), off: () => setNudge(0), full: () => say('full'), roma, close: () => say('close'), min: () => say('min') }
-  for (const [id, f] of Object.entries(act)) $(id).addEventListener('click', e => { f(); if (e.detail) e.currentTarget.blur() })
-  let rom = false; function roma() { rom = !rom; $('roma').setAttribute('aria-pressed', rom); say('romaji', rom) }
-  function note(t) { $('line').textContent = t; $('line').classList.add('show'); clearTimeout(noteTimer); noteTimer = setTimeout(() => $('line').classList.remove('show'), 1100) }
+const $ = id => document.getElementById(id)
+const IN = 'M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6'
+const OUT = 'M10 4v6H4m16 4h-6v6M4 4l6 6m4 4 6 6'
 
-  const track = $('track'), at = e => { const r = track.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) }
-  const hold = v => { held = v; track.classList.toggle('held', v) }
-  track.addEventListener('pointerdown', e => { if (!info().song) return; hold(true); track.setPointerCapture(e.pointerId); hover = at(e) })
-  track.addEventListener('pointermove', e => { if (held) hover = at(e) })
-  track.addEventListener('pointerup', e => { if (!held) return; hold(false); const s = info().song; if (s) seek(at(e) * s.dur); wake() }); track.addEventListener('pointercancel', () => hold(false))
+export function makeControls({ clock, say, info, setNudge, setSync, setWild, seek, follow, cueAt, looks }) {
+  let timer, noteTimer, full = false, open = false
+  const body = document.body.classList
+  function show(v) {
+    if (open === v) return
+    open = v
+    body.toggle('open', v)
+    body.toggle('still', !v)
+    say('chrome', v)
+  }
+  function wake() {
+    show(true)
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      if (dial.held || panel.held || panel.open || document.querySelector('button:hover, #track:hover, :focus-visible')) wake()
+      else show(false)
+    }, 2500)
+  }
+  const dial = makeDial({ clock, info, seek, wake, cueAt })
+  const panel = makePanel({ say, wake, setWild, setNudge, setSync, choose: looks.choose, audition: looks.audition })
+  for (const event of ['pointermove', 'pointerdown', 'focusin', 'wheel']) addEventListener(event, wake, { passive: true })
+  const act = {
+    play: () => say('do', { cmd: 'toggle' }), next: () => say('do', { cmd: 'next' }),
+    back: () => say('do', { cmd: 'back' }), full: () => say('full'),
+    close: () => say('close'), min: () => say('min'), follow,
+  }
+  for (const [id, f] of Object.entries(act)) $(id).addEventListener('click', e => {
+    f()
+    if (e.detail) e.currentTarget.blur()
+  })
   addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return
-    const onButton = e.target.tagName === 'BUTTON', { song } = info()
-    if (e.key === ' ' && !onButton) act.play()
+    wake()
+    const { song, nudge } = info()
+    if (e.key === 'Escape' && dial.held) dial.cancel()
+    else if (e.key === 'Escape' && panel.open) return
+    else if (e.key === 'Escape' && !$('follow').hidden) follow()
+    else if (e.key === ' ' && e.target.tagName !== 'BUTTON') act.play()
     else if (e.key === 'ArrowRight') e.shiftKey ? act.next() : song && seek(clock.time() + 5)
     else if (e.key === 'ArrowLeft') e.shiftKey ? act.back() : song && seek(clock.time() - 5)
-    else if (e.key === '.') act.late(); else if (e.key === ',') act.early()
-    else if (e.key === 'f' || (e.key === 'Escape' && full)) act.full(); else if (e.key === 'r' && !$('roma').hidden) roma()
+    else if (e.target === $('track') && ['Home','End','ArrowUp','ArrowDown'].includes(e.key) && song) {
+      seek({ Home: 0, End: song.dur, ArrowUp: clock.time() + 5, ArrowDown: clock.time() - 5 }[e.key])
+    }
+    else if (e.key === '.') setNudge(nudge + .1)
+    else if (e.key === ',') setNudge(nudge - .1)
+    else if (e.key === 'f' || (e.key === 'Escape' && full)) act.full()
+    else if (e.key === 'l' && !e.repeat && song) $('options').click()
+    else if (e.key === 'v' && !e.repeat) looks.visual()
+    else if (e.key === 'm') looks.step(e.shiftKey ? -1 : 1)
+    else if (e.key === 'M') looks.step(-1)
+    else if (e.key === 'k' && !e.repeat) looks.words()
+    else if (e.key === '=' || e.key === '+') setWild(info().wild + 1)
+    else if (e.key === '-') setWild(info().wild - 1)
+    else if (e.key === 'r' && !e.repeat) { if (info().song?.lyrics) note(panel.nextReading()) }
     else return
     e.preventDefault()
   })
+  function note(t) {
+    if (panel.open) return
+    $('line').textContent = t
+    $('line').classList.add('show')
+    clearTimeout(noteTimer)
+    noteTimer = setTimeout(() => $('line').classList.remove('show'), 1100)
+  }
   return {
-    note, get open() { return open },
-    hello(h) { rom = h.romaji; $('roma').setAttribute('aria-pressed', rom); $('corner').hidden = h.mac; this.full(h.full); this.state('stopped') },
-    full(f) { full = f; $('fullshape').setAttribute('d', f ? OUT : IN); $('full').setAttribute('aria-label', f ? 'Leave full screen' : 'Full screen') },
-    state(s) { const on = s === 'playing'; $('playshape').setAttribute('d', on ? PAUSE : PLAY); $('play').setAttribute('aria-label', on ? 'Pause' : 'Play') },
-    nudge(n) { $('off').textContent = (n > 0 ? '+' : n < 0 ? '\u2212' : '') + Math.abs(n).toFixed(1) + ' s' },
-    song(s) { const lines = s?.lyrics?.lines || []; $('nudge').hidden = s?.lyrics?.kind !== 'timed'; $('roma').hidden = !lines.some(l => isCJ(l.text)); last = -1; if (s) track.setAttribute('aria-valuemax', Math.round(s.dur)) },
-    tick() {
-      const { song } = info(); if (!open || !song) return
-      const t = held ? hover * song.dur : Math.min(song.dur, Math.max(0, clock.time())), n = Math.floor(t); $('done').style.transform = `scaleX(${t / song.dur})`
-      if (n !== last) { last = n; $('time').textContent = clockText(t); $('left').textContent = '\u2212' + clockText(Math.max(0, song.dur - n)); track.setAttribute('aria-valuenow', n); track.setAttribute('aria-valuetext', clockText(t)) }
+    panel,
+    get open() { return open },
+    get preview() { return dial.preview },
+    tick(dt) { dial.tick(dt); panel.tick(dt) },
+    note,
+    hello(h) {
+      panel.hello(h)
+      $('corner').hidden = h.mac
+      this.full(h.full)
+    },
+    full(f) {
+      full = f
+      body.toggle('full', f)
+      $('fullshape').setAttribute('d', f ? OUT : IN)
+      $('full').setAttribute('aria-label', f ? 'Leave full screen' : 'Full screen')
+      wake()
+    },
+    state(s) {
+      body.toggle('playing', s === 'playing')
+      $('play').setAttribute('aria-label', s === 'playing' ? 'Pause' : 'Play')
+    },
+    song(s) {
+      dial.song(s)
+      const l = s?.lyrics
+      panel.song(s, { timed: l?.kind === 'timed' })
+      $('options').hidden = !s
     },
   }
 }

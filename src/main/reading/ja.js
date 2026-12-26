@@ -19,19 +19,22 @@ export function spell(k) {
 export const SUNG = { 明日: 'アシタ', 私: 'ワタシ', 身体: 'カラダ', 昨日: 'キノウ', 今日: 'キョウ', 一人: 'ヒトリ', 独り: 'ヒトリ', 二人: 'フタリ', 何故: 'ナゼ', 此処: 'ココ', 瞬間: 'シュンカン', 貴方: 'アナタ', 君: 'キミ', 僕: 'ボク', 僕ら: 'ボクラ', 理由: 'リユウ', 行方: 'ユクエ', 永久: 'トワ', 永遠: 'エイエン', 抱く: 'ダク', 抱い: 'ダイ', 空: 'ソラ', 他: 'ホカ', 傍: 'ソバ', 側: 'ソバ', 夜: 'ヨル', 街: 'マチ', 日々: 'ヒビ', 故: 'ユエ', 居場所: 'イバショ', 声: 'コエ', 応え: 'コタエ', 歌: 'ウタ', 唄: 'ウタ', 詩: 'ウタ', 頬: 'ホホ', 生命: 'イノチ', 宇宙: 'ウチュウ', 掌: 'テノヒラ', 眩しい: 'マブシイ', 辛い: 'ツライ', 描く: 'エガク', 描い: 'エガイ', 描き: 'エガキ', 描い: 'エガイ', 後: 'アト', 中: 'ナカ', 物: 'モノ', 方: 'ホウ' }
 const PART = { は: 'wa', へ: 'e', を: 'o' }
 
+/** Words as { text, from, to }: what is said, and which letters of the line it stands for. */
 export function romaji(tokens) {
-  const words = []; let glue = false
+  const words = []; let glue = false, at = 0
+  const push = (text, from) => words.push({ text, from, to: at }), join = text => { const w = words.at(-1); w.text += text; w.to = at }
   tokens.forEach((t, i) => {
-    const s = t.surface_form, prev = tokens[i - 1]
+    const s = t.surface_form, prev = tokens[i - 1], from = at
+    at += s.length
     if (!s.trim()) { glue = false; return }
-    if (t.pos === '記号' && !/[\p{L}\p{N}]/u.test(s)) { if (/^[!?！？…~〜]+$/.test(s) && words.length) words[words.length - 1] += s.normalize('NFKC').replace(/[〜]/g, '~'); glue = false; return }
-    if (/^[\p{Script=Latin}\p{N}\p{P}\s]+$/u.test(s)) { const w = s.normalize('NFKC'); if (words.length && prev?.surface_form.trim() && (/^[^\p{L}\p{N}(\[]+$/u.test(w) || /[A-Za-z0-9'’]$/.test(prev.surface_form))) words[words.length - 1] += w; else words.push(w); glue = false; return }
+    if (t.pos === '記号' && !/[\p{L}\p{N}]/u.test(s)) { if (/^[!?！？…~〜]+$/.test(s) && words.length) join(s.normalize('NFKC').replace(/[〜]/g, '~')); glue = false; return }
+    if (/^[\p{Script=Latin}\p{N}\p{P}\s]+$/u.test(s)) { const w = s.normalize('NFKC'); if (words.length && prev?.surface_form.trim() && (/^[^\p{L}\p{N}(\[]+$/u.test(w) || /[A-Za-z0-9'’]$/.test(prev.surface_form))) join(w); else push(w, from); glue = false; return }
     let r = t.pos === '助詞' && PART[s] ? PART[s] : null, read = null
     if (!r) { read = SUNG[s] || (/^[ぁ-ゖァ-ヺー]+$/.test(s) ? s : t.reading && t.reading !== '*' ? t.reading : s); if (s === '何') { const n = tokens[i + 1]?.reading?.[0] ? spell(tokens[i + 1].reading[0])[0] : ''; read = /[tdn]/.test(n) && !/^(に|を|が|も)$/.test(tokens[i + 1].surface_form) ? 'ナン' : 'ナニ' } r = spell(read) }
     // endings belong to the word they end
     const joins = prev && prev.surface_form.trim() && (t.pos === '助動詞' && !/^(だ|です|だろ|でしょ|なら|みたい|な)$/.test(s) || t.pos_detail_1 === '接続助詞' && /^(て|で|ちゃ|じゃ|ば)$/.test(s) || t.pos_detail_1 === '接尾' || t.pos === '動詞' && t.pos_detail_1 === '非自立' && /^(てる|ちゃ|ちまう|とく|てく|でる|れ|られ|せ|させ)/.test(s) || /[っッ]$/.test(prev.surface_form)) || prev?.pos === '接頭詞'
-    if ((joins || glue) && words.length) { const last = words.at(-1); words[words.length - 1] = /[っッ]$/.test(prev.surface_form) && /^[a-z]/.test(r) && !/^[aiueon]/.test(r) ? last + (r.startsWith('ch') ? 't' : r[0]) + r : last + r } else words.push(r)
+    if ((joins || glue) && words.length) join(/[っッ]$/.test(prev.surface_form) && /^[a-z]/.test(r) && !/^[aiueon]/.test(r) ? (r.startsWith('ch') ? 't' : r[0]) + r : r); else push(r, from)
     glue = false
   })
-  return words.join(' ').replace(/\s+/g, ' ').trim()
+  return words.filter(w => (w.text = w.text.replace(/\s+/g, ' ').trim()))
 }

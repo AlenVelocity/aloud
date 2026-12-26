@@ -1,8 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- Aloud's icon: a lowercase a. The bowl is the dot that waits, out of focus, until somebody sings. The stem is in focus.
-       Made from this: npx electron tools/icon.mjs. At 32 pixels and below the blur is nearly gone, so it stays an a. -->
-  <defs><filter id="far" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="34"/></filter></defs>
-  <rect width="1024" height="1024" rx="232" fill="#c3d8ff"/>
-  <circle cx="476" cy="512" r="224" fill="#10131c" filter="url(#far)"/>
-  <rect x="682" y="286" width="94" height="452" fill="#10131c"/>
+  <!-- Aloud's icon: a lowercase a with its mouth open.
+       Made from this: npx electron tools/icon.mjs -->
+  <rect width="1024" height="1024" rx="232" fill="#FF4D1F"/>
+  <path fill="#170B07" fill-rule="evenodd" d="M668 253V194H818V830H668V771A318 318 0 1 1 668 253ZM332 424Q292 424 292 464A192 196 0 0 0 676 464Q676 424 636 424Z"/>
 </svg>

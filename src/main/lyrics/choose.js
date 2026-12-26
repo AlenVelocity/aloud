@@ -1,7 +1,9 @@
 // Many people file the same song. This compares the records, keeps what most of them agree on,
 // and puts exact word times under the clean text when a record has them.
-import { key, alike, isCJ, hasKana, median, hash } from '../../shared/text.js'
+import { key, alike, isCJ, median, hash } from '../../shared/text.js'
+import { scriptOf, scriptIn, sungIn, slow } from '../../shared/script.js'
 
+export const TIMING_VERSION = 2
 const same = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && alike(a, b) >= 0.72)
 
 // Romanised Japanese is nearly all consonant plus vowel. English is not.
@@ -12,7 +14,46 @@ export function looksRomaji(lines) {
   const eng = ws.filter(w => /^(the|and|you|is|of|it|that|with|this|for|what|all|my|your|we|are)$/.test(w)).length
   return good / ws.length > 0.82 && eng / ws.length < 0.05
 }
-export const jaShare = lines => lines.filter(l => isCJ(l.text)).length / (lines.length || 1)
+// Romanised Korean is full of eo, eu and ae, and doubled letters no English word starts with.
+function looksRomaja(lines) {
+  const ws = lines.flatMap(l => l.text.toLowerCase().match(/[a-z']+/g) || []); if (ws.length < 12) return false
+  const odd = ws.filter(w => /eo|eu|ae|yeo|^(kk|tt|pp|ss|jj)/.test(w)).length
+  const eng = ws.filter(w => /^(the|and|you|is|of|it|that|with|this|for|what|all|my|your|we|are|to|in|me)$/.test(w)).length
+  return odd / ws.length > .3 && eng / ws.length < .05
+}
+export const looksRomanised = lines => looksRomaji(lines) || looksRomaja(lines)
+
+/**
+ * A song that has been out in two languages has records in both, and people
+ * file translations and spelled-out copies too. This keeps the records in the
+ * language that is being sung. clue: { name, artist, audio, home }. audio is
+ * what Apple says is sung on this recording, home where the song comes from.
+ */
+export function original(records, { name = '', artist = '', audio = null, home = null } = {}) {
+  let rs = records.map(r => ({ ...r, script: r.script ?? scriptOf(r.lines).id, note: sungIn(r.name) }))
+  const keep = f => { const some = rs.filter(f); if (some.length) rs = some; return some.length > 0 }
+  const said = sungIn(name) ?? (audio === 'latn' ? null : audio)
+  if (said) {
+    // The wrong language is worse than no words. A song can still be mostly English in any of its versions.
+    if (!keep(r => r.script === said)) rs = rs.filter(r => r.script === 'latn' && !looksRomanised(r.lines))
+    return rs
+  }
+  // Filed as another language's version of it.
+  keep(r => !r.note)
+  const count = {}
+  for (const r of rs) count[r.script] = (count[r.script] || 0) + 1
+  const native = Object.keys(count).filter(s => s !== 'latn')
+  if (!native.length) return rs
+  const all = native.reduce((n, s) => n + count[s], 0), titled = scriptIn(name), billed = scriptIn(artist)
+  const near = (a, b) => a === b ? 1 : a === 'zh' && b === 'ja' ? .5 : 0
+  const score = s => count[s] / all + 2 * near(titled, s) + .5 * near(billed, s) + (home === s ? .6 : 0)
+  const best = native.sort((a, b) => score(b) - score(a))[0]
+  // An English song has a few translations filed under it. A foreign one has English copies.
+  const latin = rs.filter(r => r.script === 'latn' && !looksRomanised(r.lines)).length
+  const sure = near(titled, best) || count[best] >= (audio === 'latn' ? .5 : home === best ? .15 : .25) * (count[best] + latin)
+  keep(r => r.script === (sure ? best : 'latn'))
+  return rs
+}
 
 // Lines of b matched to lines of a, in order. Returns pairs of indexes.
 function pair(a, b) {
@@ -42,27 +83,29 @@ export function realWords(lines) {
  * records: [{id, dur, name, lines, words?}] where lines come from readLrc and words from readWords.
  * Returns {lines, from, sync} or null.
  */
-export function choose(records, dur, wantJa = false, title = '') {
+export function choose(records, dur, clue = {}) {
+  const title = clue.title ?? clue.name ?? ''
   let rs = records.filter(r => r.lines.length >= 3).map(r => ({ ...r, lines: r.lines.map(l => ({ ...l, k: key(l.text) })).filter(l => l.k) }))
   if (!rs.length) return null
-  // the original over a romanised or translated copy
-  const ja = rs.filter(r => jaShare(r.lines) > 0.2)
-  if (ja.length && (wantJa || ja.length >= rs.length * 0.25 || rs.every(r => ja.includes(r) || looksRomaji(r.lines)))) rs = ja
+  rs = original(rs, clue)
+  if (!rs.length) return null
+  // Keep word tracks even when another upload has exactly the same line starts.
+  const wordTracks = rs.filter(r => r.words?.length && realWords(r.words))
   // copies of one upload shouldn't outvote everybody else
   const seen = new Map()
-  for (const r of rs) { const h = hash(r.lines.map(l => l.k + Math.round(l.t * 10)).join('|')), o = seen.get(h); if (o) { o.copies++; if (!o.words && r.words) o.words = r.words } else seen.set(h, Object.assign(r, { copies: 1 })) }
+  for (const r of rs) { const h = hash(r.lines.map(l => l.k + Math.round(l.t * 10)).join('|')), o = seen.get(h); if (o) { o.copies++; if (r.lines.some(l => l.words?.length) && !o.lines.some(l => l.words?.length)) o.lines = r.lines } else seen.set(h, Object.assign(r, { copies: 1 })) }
   rs = [...seen.values()].slice(0, 14)
   for (const r of rs) {
     const others = rs.filter(o => o !== r), wt = others.reduce((s, o) => s + Math.sqrt(o.copies), 0)
     r.agree = others.length ? others.reduce((s, o) => s + Math.sqrt(o.copies) * agree(r.lines, o.lines), 0) / wt : 0.6
-    r.score = r.agree + 0.04 * Math.min(4, r.copies) - 0.08 * Math.min(3, Math.abs(r.dur - dur)) + (/unsynced|cover|karaoke|instrumental|nightcore|sped|slowed|english ver|translat|paused|tv size/i.test(r.name || '') ? -0.35 : 0)
+    r.score = r.agree + 0.04 * Math.min(4, r.copies) - 0.08 * Math.min(3, Math.abs(r.dur - dur)) + (scriptOf(r.lines).second > .25 ? -.3 : 0) + (/unsynced|cover|karaoke|instrumental|nightcore|sped|slowed|english ver|translat|paused|tv size/i.test(r.name || '') ? -0.35 : 0)
   }
   rs.sort((a, b) => b.score - a.score)
   const best = rs[0]
   const crowd = rs.filter(r => agree(best.lines, r.lines) > 0.5)
 
   // drop what only this record has
-  let lines = best.lines.map(l => ({ ...l }))
+  let lines = best.lines.slice()
   if (crowd.length >= 3) {
     const votes = lines.map(() => 0); let all = 0
     for (const r of crowd) { if (r === best) continue; all++; for (const [i] of pair(lines, r.lines)) votes[i]++ }
@@ -71,25 +114,52 @@ export function choose(records, dur, wantJa = false, title = '') {
   // where most records put each line
   const pool = lines.map(l => [l.t])
   for (const r of crowd) if (r !== best) for (const [i, j] of pair(lines, r.lines)) pool[i].push(r.lines[j].t)
-  // a record can be shifted as a whole: move it to where the others are
-  if (crowd.length >= 3) { const off = median(lines.map((l, i) => median(pool[i]) - l.t)); if (Math.abs(off) > 0.15) lines.forEach(l => { l.t += off; if (l.end) l.end += off }) }
+  // Only move a cue when at least two independent uploads put that
+  // phrase together. Keep word spacing and measured releases intact.
+  const mid = lines.map((l, i) => {
+    const times = pool[i]
+    if (times.length < 3) return l.t
+    const center = median(times)
+    const votes = times.filter(t => Math.abs(t - center) <= .2)
+    return votes.length > times.length / 2 ? median(votes) : l.t
+  })
+  function shift(line, by) {
+    const move = t => t == null ? t : t + by
+    return { ...line, t: move(line.t), end: move(line.end),
+      words: line.words?.map(w => ({ ...w, t: move(w.t), end: move(w.end), release: move(w.release) })) }
+  }
+  const drift = median(lines.map((l, i) => mid[i] - l.t))
+  lines = lines.map((l, i) => {
+    const diff = mid[i] - l.t
+    const by = Math.abs(diff) >= .4 ? diff : Math.abs(drift) > .15 ? drift : 0
+    if (!by || l.t + by < 0 || l.t + by <= lines[i-1]?.t || l.t + by >= lines[i+1]?.t) return l
+    return shift(l, by)
+  })
 
   // exact words from whichever record fits these lines best
-  const mid = lines.map((l, i) => (pool[i].length >= 3 ? median(pool[i]) : l.t))
-  const timed = rs.filter(r => r.words?.length && realWords(r.words)).map(r => {
+  const timed = wordTracks.map(r => {
     const fit = fitWords(lines, r.words)
     const off = median(fit.filter(f => f).map(f => f.i).map(i => fit[i].t - mid[i]))
-    return { r, fit, n: fit.filter(Boolean).length / lines.length, off: Math.abs(off), len: r.words.length }
+    const useful = fit.filter(f => f?.words.length > 1)
+    const detailed = useful.filter(f => f.words.every(w => w.release > w.t))
+    const quality = (useful.length + detailed.length * .5) / lines.length
+    return { r, fit, n: fit.filter(Boolean).length / lines.length, off: Math.abs(off), quality }
   }).filter(x => x.n >= 0.5 && x.off < 0.6)
-  timed.sort((a, b) => b.n - a.n - (b.off - a.off) * 0.5)
+  timed.sort((a, b) => b.n - a.n + .35 * (b.quality - a.quality) - (b.off - a.off) * 0.5)
   let sync = 'line'
   if (timed[0]) {
     const { fit } = timed[0]; sync = 'word'
-    lines = lines.map((l, i) => (fit[i] ? { ...l, t: fit[i].t, end: fit[i].end, words: fit[i].words } : l))
+    lines = lines.map((l, i) => {
+      const f = fit[i]
+      // An otherwise excellent word track can have an individual line
+      // a second late. Don't let it undo a well-supported line start.
+      if (!f || (Math.abs(f.t - mid[i]) >= .6 && pool[i].filter(t => Math.abs(t - mid[i]) <= .2).length >= 2)) return l
+      return { ...l, t: f.t, end: f.end, words: f.words }
+    })
   }
   // nobody's timed words match this wording, but a timed record sings the same song: its own wording comes with its times
   else {
-    const own = rs.filter(r => r.words?.length && realWords(r.words)).map(r => {
+    const own = wordTracks.map(r => {
       const L = r.words.map(l => ({ ...l, k: key(l.text) })).filter(l => l.k), p = pair(lines, L)
       return { r, L, near: p.filter(([i, j]) => Math.abs(lines[i].t - L[j].t) < 0.6).length / lines.length }
     }).filter(x => x.near >= 0.25 && x.L.length >= lines.length * 0.7).sort((a, b) => b.near - a.near)[0]
@@ -98,7 +168,8 @@ export function choose(records, dur, wantJa = false, title = '') {
   lines = lines.sort((a, b) => a.t - b.t).filter(l => l.t < dur + 1)
   // some records open with the song's name, which nobody sings
   if (lines.length > 6 && lines[0].t < 3 && lines[0].k.includes(key(title)) && title && (lines[1].t - lines[0].t > 6 || lines[0].k.length > key(title).length + 2 && /[-–—/]/.test(lines[0].text))) lines.shift()
-  return { lines: finish(lines, dur), from: best.id, words: timed[0]?.r.id ?? null, sync, records: rs.length, agree: +best.agree.toFixed(2) }
+  if (lines.some(l => l.words?.length)) sync = 'word'
+  return { timingVersion: TIMING_VERSION, lines: finish(lines, dur), from: best.id, words: timed[0]?.r.id ?? null, sync, records: rs.length, agree: +best.agree.toFixed(2) }
 }
 
 const pieces = l => l.text.split(' ').filter(w => key(w))
@@ -120,7 +191,7 @@ export function fitWords(lines, timed) {
     if (!best) return null
     const ws = W.slice(best.s, best.e); from = best.e
     const words = spread(l, ws, best.exact); if (!words) return null
-    return { i: li, t: words[0].t, end: Math.max(ws.at(-1).end ?? 0, words.at(-1).t + 0.2), words }
+    return { i: li, t: words[0].t, end: ws.at(-1).end ?? (ws.at(-1).last ? ws.at(-1).lineEnd : undefined) ?? l.end, words }
   })
 }
 
@@ -128,11 +199,13 @@ export function fitWords(lines, timed) {
 function spread(l, ws, exact) {
   const own = isCJ(l.text) ? null : pieces(l)
   if (!own) { if (!exact) return null; return cut(l.text, ws) }
-  if (own.length === ws.length && own.every((w, i) => same(key(w), ws[i].k) || alike(key(w), ws[i].k) > 0.4)) return own.map((text, i) => ({ text, t: ws[i].t, end: ws[i].end ?? ws[i + 1]?.t }))
+  // Preserve syllable boundaries inside a written word when supplied.
+  if (exact && ws.length > own.length) return cut(l.text, ws)
+  if (own.length === ws.length && own.every((w, i) => same(key(w), ws[i].k) || alike(key(w), ws[i].k) > 0.4)) return own.map((text, i) => ({ text, t: ws[i].t, end: ws[i].end, release: ws[i].end }))
   if (!exact) return null
   const at = []; let n = 0; for (const w of ws) { at.push([n, w]); n += w.k.length }
   const out = []; n = 0
-  for (const text of own) { const hit = at.find(a => a[0] === n); if (!hit) return null; n += key(text).length; const e = at.filter(a => a[0] < n).at(-1); out.push({ text, t: hit[1].t, end: e[1].end }) }
+  for (const text of own) { const hit = at.find(a => a[0] === n); if (!hit) return null; n += key(text).length; const e = at.filter(a => a[0] < n).at(-1); out.push({ text, t: hit[1].t, end: e[1].end, release: e[1].end }) }
   return out
 }
 // Japanese has no spaces: the timed pieces are cut out of the written line, punctuation included.
@@ -143,7 +216,7 @@ function cut(text, ws) {
     while (p < text.length && got.length < ws[i].k.length) { p++; got = key(text.slice(s, p)) }
     if (got !== ws[i].k) return null
     while (p < text.length && !key(text[p]) && !/[(（「『"]/.test(text[p])) p++
-    out.push({ text: text.slice(s, p), t: ws[i].t, end: ws[i].end ?? ws[i + 1]?.t })
+    out.push({ text: text.slice(s, p), t: ws[i].t, end: ws[i].end, release: ws[i].end })
   }
   if (p < text.length && key(text.slice(p))) return null
   return out
@@ -151,12 +224,18 @@ function cut(text, ws) {
 
 function finish(lines, dur) {
   return lines.map((l, i) => {
-    const next = lines[i + 1]?.t ?? dur
-    let end = l.end != null && l.end > l.t + 0.1 ? Math.min(l.end, next) : null
-    const words = l.words?.map((w, j) => { const nx = l.words[j + 1]?.t ?? end ?? next; return { text: w.text, t: +w.t.toFixed(3), end: +Math.min(w.end ?? nx, Math.max(nx, w.t + 0.08), w.t + 3.2).toFixed(3) } })
-    // with no end written, a line lasts about as long as its letters take to sing
-    if (end == null) end = Math.min(next, l.t + Math.max(1.4, l.k.length * (isCJ(l.text) ? 0.32 : 0.13)))
-    return { t: +l.t.toFixed(3), end: +end.toFixed(3), text: l.text, ...(words ? { words } : {}) }
+    let j = i + 1
+    while (j < lines.length && lines[j].t === l.t) j++
+    const next = lines[j]?.t ?? dur
+    const explicitEnd = l.end > l.t && l.end <= dur + 1
+    const estimate = l.t + Math.max(1.4, l.k.length * slow(l.text))
+    const last = l.words?.at(-1)
+    const end = explicitEnd ? l.end : Math.min(next, Math.max(estimate, (last?.t ?? l.t) + .25))
+    // Preserve actual release times, including sustained notes across line
+    // boundaries. A following onset is only an upper bound for the fill.
+    const words = l.words?.map((w, k) => ({
+      text: w.text, t: w.t, end: w.end ?? l.words[k + 1]?.t ?? end, release: w.release,
+    }))
+    return { t: +l.t.toFixed(3), end: +end.toFixed(3), text: l.text, explicitEnd, ...(words?.length ? { words } : {}) }
   })
 }
-export { hasKana }

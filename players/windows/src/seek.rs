@@ -1,0 +1,106 @@
+// Moving to another place in the song. Windows has a call for this, but Apple Music says it can't be used
+// (IsPlaybackPositionEnabled is false), answers "done" to it anyway, and stays where it is. Its own position
+// slider does work, also while its window is minimised, so that one is set through UI Automation.
+// The slider only knows whole seconds and drops the rest, so the place is always a whole second.
+// This runs on its own thread, because Apple Music may be slow to answer.
+use crate::{is_apple_exe, now, pids, session_song, status, Status, Woke};
+use std::sync::mpsc::{Receiver, Sender};
+use std::time::Duration;
+use windows::core::{Interface, Result, BSTR};
+use windows::Media::Control::GlobalSystemMediaTransportControlsSession as Session;
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::Accessibility::*;
+
+pub struct Job { pub turn: u64, pub at: f64, pub name: Option<String>, pub dur: Option<f64>, pub session: Session }
+
+pub fn work(jobs: Receiver<Job>, tell: Sender<Woke>) {
+    unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
+    let mut ui = start().ok();
+    // finding the slider takes a while, so it is looked up before it is needed and kept
+    let mut kept = ui.as_ref().and_then(slider);
+    while let Ok(mut job) = jobs.recv() {
+        // only the last of several matters. the ones before it have been answered already
+        while let Ok(j) = jobs.try_recv() { job = j }
+        if let Some(dur) = same(&job) { job.at = if job.at.round() < dur { job.at.round() } else { job.at.floor() } }
+        if ui.is_none() { ui = start().ok() }
+        let done = ui.as_ref().and_then(|u| slide(u, &mut kept, &job)).or_else(|| ask(&job));
+        if tell.send(Woke::Sought { turn: job.turn, at: job.at, when: done }).is_err() { return }
+    }
+}
+
+fn start() -> Result<IUIAutomation> {
+    unsafe {
+        let u: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
+        // an Apple Music that hangs must not hang this
+        if let Ok(u) = u.cast::<IUIAutomation2>() { let _ = u.SetConnectionTimeout(1500); let _ = u.SetTransactionTimeout(1500); }
+        Ok(u)
+    }
+}
+
+/// Still the song that was meant, and one that can be moved in. Gives its length.
+fn same(job: &Job) -> Option<f64> {
+    let (name, dur) = session_song(&job.session).ok()?;
+    if !matches!(status(&job.session), Some(Status::Playing | Status::Paused)) || dur <= 0.0 { return None }
+    if job.name.as_ref().is_some_and(|n| *n != name) || job.dur.is_some_and(|d| (d - dur).abs() > 1.5) { return None }
+    (job.at >= 0.0 && job.at < dur).then_some(dur)
+}
+
+/// The slider that says where the song is. There must be exactly one, by this name, in Apple Music's own window.
+fn slider(u: &IUIAutomation) -> Option<IUIAutomationRangeValuePattern> {
+    unsafe {
+        let id = u.CreatePropertyCondition(UIA_AutomationIdPropertyId, &VARIANT::from(BSTR::from("LCDScrubber"))).ok()?;
+        let kind = u.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_SliderControlTypeId.0)).ok()?;
+        let both = u.CreateAndCondition(&id, &kind).ok()?;
+        let desk = u.GetRootElement().ok()?;
+        let mut found = None;
+        for pid in pids(is_apple_exe) {
+            let own = u.CreatePropertyCondition(UIA_ProcessIdPropertyId, &VARIANT::from(pid as i32)).ok()?;
+            let windows = desk.FindAll(TreeScope_Children, &own).ok()?;
+            for i in 0..windows.Length().ok()? {
+                let Ok(all) = windows.GetElement(i).and_then(|w| w.FindAll(TreeScope_Descendants, &both)) else { continue };
+                for j in 0..all.Length().unwrap_or(0) { if found.is_some() { return None } found = all.GetElement(j).ok(); }
+            }
+        }
+        let e = found?;
+        if !e.CurrentIsEnabled().ok()?.as_bool() { return None }
+        e.GetCurrentPatternAs(UIA_RangeValuePatternId).ok()
+    }
+}
+
+/// Gives back the moment it was set, once Apple Music is seen to be there.
+fn slide(u: &IUIAutomation, kept: &mut Option<IUIAutomationRangeValuePattern>, job: &Job) -> Option<f64> {
+    unsafe {
+        same(job)?;
+        // Apple Music may have been closed and opened since
+        if !kept.as_ref().is_some_and(|s| s.CurrentMaximum().is_ok_and(|m| m > 0.0)) { *kept = slider(u) }
+        let s = kept.as_ref()?;
+        let (from, to) = (s.CurrentMinimum().ok()?, s.CurrentMaximum().ok()?);
+        // finding it can take a third of a second. look again right before touching it
+        let dur = same(job)?;
+        if s.CurrentIsReadOnly().ok()?.as_bool() || from != 0.0 || (to - dur).abs() > 1.5 || job.at > to { return None }
+        s.SetValue(job.at).ok()?;
+        let set = now();
+        arrived(job, set, || s.CurrentValue().ok())
+    }
+}
+
+/// The way Windows means it to be done, for the day Apple Music allows it.
+fn ask(job: &Job) -> Option<f64> {
+    same(job)?;
+    if !job.session.GetPlaybackInfo().ok()?.Controls().ok()?.IsPlaybackPositionEnabled().ok()? { return None }
+    if !job.session.TryChangePlaybackPositionAsync((job.at * 1e7) as i64).ok()?.join().ok()? { return None }
+    arrived(job, now(), || Some(job.session.GetTimelineProperties().ok()?.Position().ok()?.Duration as f64 / 1e7))
+}
+
+// for a tenth of a second after it is set, the old place shows once more. so it has to stay
+fn arrived(job: &Job, set: f64, read: impl Fn() -> Option<f64>) -> Option<f64> {
+    let mut stayed = 0;
+    while now() - set < 1.5 {
+        std::thread::sleep(Duration::from_millis(50));
+        let (v, gone) = (read()?, now() - set);
+        stayed = if v > job.at - 1.1 && v < job.at + gone + 1.1 { stayed + 1 } else { 0 };
+        if stayed >= 4 && gone > 0.25 { return same(job).map(|_| set) }
+    }
+    None
+}

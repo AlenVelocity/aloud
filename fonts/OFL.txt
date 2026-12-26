@@ -1,3 +1,27 @@
+DM Sans
+Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
+
+Sofia Sans, Sofia Sans Extra Condensed
+Copyright 2019 The Sofia Sans Project Authors (https://github.com/lettersoup/Sofia-Sans)
+
+Noto Sans JP, Noto Sans KR, Noto Sans SC
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
+
+Noto Sans
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
+
+Noto Sans Arabic
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)
+
+Noto Sans Devanagari
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
+
+Noto Sans Thai
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai)
+
+Noto Sans Hebrew
+Copyright 2024 The Noto Project Authors (https://github.com/notofonts/hebrew)
+
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 https://scripts.sil.org/OFL

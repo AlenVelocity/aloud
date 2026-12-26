@@ -8,10 +8,30 @@ export function readLrc(s) {
   for (const raw of String(s || '').split(/\r?\n/)) {
     const off = raw.match(/^\[offset:\s*([+-]?\d+)\]/i); if (off) { shift = -off[1] / 1000; continue }
     const stamps = [...raw.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)]; if (!stamps.length) continue
-    const text = tidy(raw.replace(/\[\d+:\d+(?:[.:]\d+)?\]/g, '').replace(/<\d+:\d+(?:\.\d+)?>/g, ''))
-    for (const m of stamps) out.push({ t: Math.max(0, m[1] * 60 + +m[2].replace(':', '.') + shift), text })
+    const content = raw.replace(/\[\d+:\d+(?:[.:]\d+)?\]/g, '')
+    const text = tidy(content.replace(/<\d+:\d+(?:\.\d+)?>/g, ''))
+    const inline = stamps.length === 1 ? inlineTimes(content, shift) : null
+    for (const m of stamps) out.push({ t: Math.max(0, m[1] * 60 + +m[2].replace(':', '.') + shift), text, ...inline })
   }
   return close(out.sort((a, b) => a.t - b.t))
+}
+
+// Enhanced LRC uses inline starts. A trailing empty stamp closes the
+// phrase. Inter-word intervals alone do not prove that a note was held.
+function inlineTimes(content, offset) {
+  const tags = [...content.matchAll(/<(\d+):(\d+(?:\.\d+)?)>/g)]
+  if (tags.length < 2 || content.slice(0, tags[0].index).trim()) return null
+  const at = m => Math.max(0, Number(m[1]) * 60 + Number(m[2]) + offset)
+  const words = []
+  let end
+  for (const [i, tag] of tags.entries()) {
+    const text = tidy(content.slice(tag.index + tag[0].length, tags[i + 1]?.index))
+    const t = at(tag)
+    if (i && t <= at(tags[i - 1])) return null
+    if (text) words.push({ text, t, end: tags[i + 1] && at(tags[i + 1]) })
+    else if (i === tags.length - 1) end = t
+  }
+  return words.length ? { words, end } : null
 }
 
 // An empty timed line means the one before it has ended.
@@ -46,6 +66,6 @@ export function readWords(file) {
     } else if ((m = l.match(/^\s*(start|end)_ms: (\d+)/))) (word || line || {})[m[1] === 'start' ? 't' : 'end'] = m[2] / 1000
     else if (/^\s*words:/.test(l)) word = null
   }
-  return out.filter(l => l.t != null).map(l => ({ t: l.t, end: l.end, text: l.text, words: l.words.filter(w => w.text && w.t != null).map(w => ({ t: w.t, end: w.end, text: w.text })) }))
+  return out.filter(l => l.t != null).map(l => ({ t: l.t, end: l.end, text: l.text, words: l.words.filter(w => w.text && w.t != null).map(w => ({ ...w, release: w.end })) }))
     .filter(l => l.text && !CREDIT.test(l.text))
 }

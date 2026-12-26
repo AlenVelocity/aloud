@@ -1,0 +1,416 @@
+{
+ "song": {
+  "name": "Soundcheck (Studio take)",
+  "artist": "Aloud",
+  "dur": 48
+ },
+ "r": {
+  "kind": "timed",
+  "local": true,
+  "lines": [
+   {
+    "t": 3.2,
+    "end": 5.2,
+    "text": "Check one two three",
+    "agent": "a",
+    "words": [
+     {
+      "text": "Check",
+      "t": 3.2,
+      "end": 3.5,
+      "release": 3.5
+     },
+     {
+      "text": "one",
+      "t": 3.62,
+      "end": 3.87,
+      "release": 3.87
+     },
+     {
+      "text": "two",
+      "t": 4.0,
+      "end": 4.25,
+      "release": 4.25
+     },
+     {
+      "text": "three",
+      "t": 4.4,
+      "end": 5.1,
+      "release": 5.1
+     }
+    ]
+   },
+   {
+    "t": 5.4,
+    "end": 8.0,
+    "text": "Hold this note (hold it)",
+    "agent": "a",
+    "words": [
+     {
+      "text": "Hold",
+      "t": 5.4,
+      "end": 6.55,
+      "release": 6.55
+     },
+     {
+      "text": "this",
+      "t": 6.65,
+      "end": 6.85,
+      "release": 6.85
+     },
+     {
+      "text": "note",
+      "t": 6.9,
+      "end": 7.35,
+      "release": 7.35
+     },
+     {
+      "text": "(hold",
+      "t": 7.42,
+      "end": 7.67,
+      "release": 7.67
+     },
+     {
+      "text": "it)",
+      "t": 7.7,
+      "end": 8.0,
+      "release": 8.0
+     }
+    ]
+   },
+   {
+    "t": 8.2,
+    "end": 9.4,
+    "text": "Quick",
+    "agent": "a",
+    "words": [
+     {
+      "text": "Quick",
+      "t": 8.2,
+      "end": 8.7,
+      "release": 8.7
+     }
+    ]
+   },
+   {
+    "t": 9.4,
+    "end": 10.3,
+    "text": "Quicker",
+    "agent": "a"
+   },
+   {
+    "t": 10.3,
+    "end": 11.0,
+    "text": "Quickest",
+    "agent": "a"
+   },
+   {
+    "t": 11.2,
+    "end": 15.0,
+    "text": "A much longer line that has to find its own way across the whole width of the room",
+    "agent": "a",
+    "words": [
+     {
+      "text": "A",
+      "t": 11.2,
+      "end": 11.36,
+      "release": 11.36
+     },
+     {
+      "text": "much",
+      "t": 11.41,
+      "end": 11.57,
+      "release": 11.57
+     },
+     {
+      "text": "longer",
+      "t": 11.62,
+      "end": 11.78,
+      "release": 11.78
+     },
+     {
+      "text": "line",
+      "t": 11.83,
+      "end": 11.99,
+      "release": 11.99
+     },
+     {
+      "text": "that",
+      "t": 12.04,
+      "end": 12.2,
+      "release": 12.2
+     },
+     {
+      "text": "has",
+      "t": 12.25,
+      "end": 12.41,
+      "release": 12.41
+     },
+     {
+      "text": "to",
+      "t": 12.46,
+      "end": 12.62,
+      "release": 12.62
+     },
+     {
+      "text": "find",
+      "t": 12.67,
+      "end": 12.83,
+      "release": 12.83
+     },
+     {
+      "text": "its",
+      "t": 12.88,
+      "end": 13.04,
+      "release": 13.04
+     },
+     {
+      "text": "own",
+      "t": 13.09,
+      "end": 13.25,
+      "release": 13.25
+     },
+     {
+      "text": "way",
+      "t": 13.3,
+      "end": 13.46,
+      "release": 13.46
+     },
+     {
+      "text": "across",
+      "t": 13.51,
+      "end": 13.67,
+      "release": 13.67
+     },
+     {
+      "text": "the",
+      "t": 13.72,
+      "end": 13.88,
+      "release": 13.88
+     },
+     {
+      "text": "whole",
+      "t": 13.93,
+      "end": 14.09,
+      "release": 14.09
+     },
+     {
+      "text": "width",
+      "t": 14.14,
+      "end": 14.3,
+      "release": 14.3
+     },
+     {
+      "text": "of",
+      "t": 14.35,
+      "end": 14.51,
+      "release": 14.51
+     },
+     {
+      "text": "the",
+      "t": 14.56,
+      "end": 14.72,
+      "release": 14.72
+     },
+     {
+      "text": "room",
+      "t": 14.77,
+      "end": 14.93,
+      "release": 14.93
+     }
+    ]
+   },
+   {
+    "t": 15.4,
+    "end": 17.4,
+    "text": "Turn it up",
+    "agent": "a",
+    "words": [
+     {
+      "text": "Turn",
+      "t": 15.4,
+      "end": 15.7,
+      "release": 15.7
+     },
+     {
+      "text": "it",
+      "t": 15.8,
+      "end": 16.0,
+      "release": 16.0
+     },
+     {
+      "text": "up",
+      "t": 16.1,
+      "end": 17.3,
+      "release": 17.3
+     }
+    ]
+   },
+   {
+    "t": 17.6,
+    "end": 19.4,
+    "text": "Turn it up",
+    "agent": "a",
+    "words": [
+     {
+      "text": "Turn",
+      "t": 17.6,
+      "end": 17.9,
+      "release": 17.9
+     },
+     {
+      "text": "it",
+      "t": 18.0,
+      "end": 18.2,
+      "release": 18.2
+     },
+     {
+      "text": "up",
+      "t": 18.3,
+      "end": 19.3,
+      "release": 19.3
+     }
+    ]
+   },
+   {
+    "t": 18.0,
+    "end": 19.2,
+    "text": "Louder louder",
+    "agent": "a",
+    "background": true
+   },
+   {
+    "t": 19.8,
+    "end": 22.4,
+    "text": "(One more time) from the top",
+    "agent": "b",
+    "words": [
+     {
+      "text": "(One",
+      "t": 19.8,
+      "end": 20.05,
+      "release": 20.05
+     },
+     {
+      "text": "more",
+      "t": 20.1,
+      "end": 20.35,
+      "release": 20.35
+     },
+     {
+      "text": "time)",
+      "t": 20.4,
+      "end": 20.8,
+      "release": 20.8
+     },
+     {
+      "text": "from",
+      "t": 21.0,
+      "end": 21.2,
+      "release": 21.2
+     },
+     {
+      "text": "the",
+      "t": 21.25,
+      "end": 21.4,
+      "release": 21.4
+     },
+     {
+      "text": "top",
+      "t": 21.5,
+      "end": 22.3,
+      "release": 22.3
+     }
+    ]
+   },
+   {
+    "t": 22.6,
+    "end": 25.4,
+    "text": "東京の夜を歩いていく",
+    "agent": "b"
+   },
+   {
+    "t": 25.6,
+    "end": 28.0,
+    "text": "声が聞こえる (聞こえる)",
+    "agent": "b"
+   },
+   {
+    "t": 28.2,
+    "end": 30.0,
+    "text": "(Na na na na na)",
+    "agent": "a"
+   },
+   {
+    "t": 30.0,
+    "end": 31.8,
+    "text": "(Na na na na na)",
+    "agent": "a"
+   },
+   {
+    "t": 31.8,
+    "end": 33.6,
+    "text": "(Na na na na na)",
+    "agent": "a"
+   },
+   {
+    "t": 33.8,
+    "end": 36.0,
+    "text": "Turn it up",
+    "agent": "a",
+    "words": [
+     {
+      "text": "Turn",
+      "t": 33.8,
+      "end": 34.1,
+      "release": 34.1
+     },
+     {
+      "text": "it",
+      "t": 34.2,
+      "end": 34.4,
+      "release": 34.4
+     },
+     {
+      "text": "up",
+      "t": 34.5,
+      "end": 35.9,
+      "release": 35.9
+     }
+    ]
+   },
+   {
+    "t": 36.4,
+    "end": 38.4,
+    "text": "Both of us now",
+    "agent": "all",
+    "words": [
+     {
+      "text": "Both",
+      "t": 36.4,
+      "end": 36.7,
+      "release": 36.7
+     },
+     {
+      "text": "of",
+      "t": 36.8,
+      "end": 37.0,
+      "release": 37.0
+     },
+     {
+      "text": "us",
+      "t": 37.05,
+      "end": 37.35,
+      "release": 37.35
+     },
+     {
+      "text": "now",
+      "t": 37.45,
+      "end": 38.35,
+      "release": 38.35
+     }
+    ]
+   }
+  ]
+ }
+}

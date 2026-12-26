@@ -1,0 +1,125 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { LOOKS, fileOf } from '../src/stage/looks/index.js'
+import { cast, picture, shotAt } from '../src/stage/looks/director.js'
+import { read, inks } from '../src/stage/kinetic/ink.js'
+import { score } from '../src/stage/kinetic/score.js'
+import { makeEars } from '../src/page/ears.js'
+import { migrate, valid } from '../src/main/settings.js'
+
+const kind = id => LOOKS.find(l => l.id === id)?.kind
+const song = (key, extra = {}) => score({
+  name: 'Ordinary words', artist: 'Aloud', key, dur: 240, vocals: [],
+  lines: Array.from({ length: 48 }, (_, i) => ({ t: 14 + i * 4 + (i > 23 ? 22 : 0), end: 17 + i * 4 + (i > 23 ? 22 : 0), text: i % 12 > 7 ? `chorus line ${i % 12}` : `verse line number ${i}` })), ...extra,
+})
+
+test('every look has a file, a picture and one short line about it', () => {
+  assert.equal(LOOKS.length, 15)
+  for (const l of LOOKS) {
+    assert.ok(l.says.length < 44, l.id)
+    assert.ok(!l.energy || l.energy.length < 44, l.id)
+    if (l.kind === 'any' || l.kind === 'page') continue
+    assert.ok(fs.existsSync(new URL('../src/stage/looks/' + fileOf(l.id), import.meta.url)), l.id)
+    assert.ok(fs.existsSync(new URL(`../src/page/looks/${l.id}.webp`, import.meta.url)), l.id)
+  }
+})
+
+test('auto cuts on the first word of a line, never too often, and the same way every time', () => {
+  const opened = new Set()
+  for (let i = 0; i < 40; i++) {
+    const record = song('song ' + i), shots = cast(record)
+    assert.deepEqual(cast(song('song ' + i)), shots)
+    const starts = new Set([0, ...record.scenes.map(s => s.t)])
+    shots.forEach((s, j) => {
+      assert.ok(starts.has(s.t))
+      if (!j) return
+      assert.notEqual(s.id, shots[j - 1].id)
+      // Words never have to be read in a look that has none.
+      const line = record.scenes.findLast(x => x.t <= s.t)
+      assert.ok(line.title || kind(s.id) === 'words')
+      if (!line.title && kind(shots[j - 1].id) === 'words') assert.ok(s.t - shots[j - 1].t >= 9)
+    })
+    assert.ok(shots.some(s => kind(s.id) === 'sound'), 'a picture for the long break')
+    assert.ok(new Set(shots.map(s => s.id)).size >= 3)
+    opened.add(shots.find(s => kind(s.id) === 'words').id)
+  }
+  assert.ok(opened.size >= 6, 'songs open in different looks')
+})
+
+test('auto does without a look that cannot run, and copes with a song with no words', () => {
+  const shots = cast(song('a'), id => !['prism', 'melt', 'dive'].includes(id))
+  assert.ok(!shots.some(s => ['prism', 'melt', 'dive'].includes(s.id)))
+  const silent = cast(score({ name: 'Quiet', artist: '', key: 'q', dur: 90, lines: [], vocals: [] }))
+  assert.equal(kind(silent[0].id), 'sound')
+  assert.equal(picture(3, () => false), null)
+  assert.deepEqual(cast(song('b'), id => id === 'paper'), [{ t: 0, id: 'paper' }])
+  assert.deepEqual([0, 5, 9, 20].map(t => shotAt([{ t: 0 }, { t: 5 }, { t: 12 }], t)), [0, 1, 1, 2])
+})
+
+const fill = (...parts) => parts.flatMap(([n, ...c]) => Array.from({ length: n }, () => [...c, 255]).flat())
+// Linear light, from either way ink writes a colour.
+function linear(c) {
+  if (c[0] === '#') return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+  const [l, k, h] = c.match(/[\d.]+/g).map(Number), a = k * Math.cos(h * Math.PI / 180), b = k * Math.sin(h * Math.PI / 180)
+  const x = (l + .3963 * a + .2158 * b) ** 3, y = (l - .1056 * a - .0639 * b) ** 3, z = (l - .0895 * a - 1.2915 * b) ** 3
+  return [4.0767 * x - 3.3077 * y + .231 * z, -1.2685 * x + 2.6098 * y - .3413 * z, -.0042 * x - .7034 * y + 1.7076 * z]
+}
+const luminance = c => linear(c).reduce((a, v, i) => a + v * [.2126, .7152, .0722][i], 0)
+
+test('ink comes from the cover, and type always reads on it', () => {
+  const covers = [null, fill([90, 74, 174, 240], [10, 226, 40, 40]), fill([80, 250, 220, 30], [20, 20, 20, 20]), fill([100, 12, 12, 12]), fill([100, 240, 238, 232]),
+    fill([50, 250, 140, 30], [50, 40, 30, 60]), fill([60, 30, 160, 90], [40, 200, 60, 180])]
+  for (const c of covers) for (let seed = 1; seed < 5e9; seed += 387420489) {
+    const three = inks(seed, c && read(c))
+    assert.equal(three.length, 3)
+    for (const { ground, type } of three) {
+      assert.ok(linear(ground).every(v => v > -.01 && v < 1.01), `${ground} can be shown as it is`)
+      const [a, b] = [luminance(ground), luminance(type)].sort((x, y) => y - x)
+      assert.ok((a + .05) / (b + .05) >= 4.2, `${ground} under ${type}`)
+    }
+    assert.equal(new Set(three.map(p => p.ground)).size, 3)
+  }
+  const blue = read(covers[1])
+  assert.ok(Math.abs(blue.hues[0] - 240) <= 15)
+  const [r, , b] = linear(inks(9, blue)[0].ground)
+  assert.ok(b > r + .2, 'a blue cover opens blue')
+  assert.equal(read(fill([4, 0, 0, 0])).hues.length, 0)
+  assert.equal(read([1, 2, 3, 0]), null)
+})
+
+test('a quiet recording moves the picture as much as a loud one, and silence lets go', () => {
+  let at = 0
+  const peak = gain => {
+    const ears = makeEars(() => at)
+    let top = 0, hits = 0
+    for (let i = 0; i < 400; i++) {
+      at += 22
+      const beat = i % 25 < 4 ? 1 : .25
+      ears.hear({ low: .1 * beat * gain, mid: .05 * gain, high: .02 * beat * gain })
+      const l = ears.levels()
+      assert.ok(l.live && ['level', 'bass', 'mid', 'high', 'hit'].every(k => l[k] >= 0 && l[k] <= 1))
+      if (i > 100) { top = Math.max(top, l.bass); hits = Math.max(hits, l.hit) }
+    }
+    assert.ok(hits > .5)
+    at += 400
+    assert.equal(ears.levels().live, false)
+    return top
+  }
+  assert.ok(Math.abs(peak(1) - peak(3)) < .05)
+  const ears = makeEars(() => at)
+  ears.hear({ value: .3 })
+  assert.equal(ears.levels().live, true)
+  ears.hear({ value: NaN })
+  assert.equal(ears.levels().bass, 1)
+})
+
+test('settings from the last version carry over', () => {
+  const old = { kinetic: true, prism: true, preset: 2, sync: -1, nudge: { a: .3 }, romaji: true }
+  assert.deepEqual(migrate({ ...old, look: 'auto', visual: 'auto', wild: 10 }), { sync: -1, nudge: { a: .3 }, romaji: 'both', look: 'auto', visual: 'auto', wild: 10 })
+  assert.equal(migrate({ ...old, kinetic: false }).look, 'lyrics')
+  assert.deepEqual(migrate({ look: 'gone', visual: 'prism', wild: 99 }), { look: 'auto', visual: 'auto', wild: 10, romaji: 'off' })
+  assert.equal(migrate({ romaji: false }).romaji, 'off')
+  assert.equal(migrate({ romaji: 'only' }).romaji, 'only')
+  assert.ok(valid.look('trails') && valid.visual('melt') && !valid.visual('trails') && !valid.wild(2.5) && valid.wild(20) && valid.romaji('both') && !valid.romaji(true))
+})

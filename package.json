@@ -4,6 +4,8 @@
   "version": "0.1.0",
   "private": true,
   "description": "Shows the words of whatever Apple Music is playing.",
+  "homepage": "https://github.com/AlenVelocity/aloud",
+  "repository": { "type": "git", "url": "git+https://github.com/AlenVelocity/aloud.git" },
   "type": "module",
   "main": "src/main/main.js",
   "scripts": {
@@ -11,8 +13,9 @@
     "pack": "node tools/pack.mjs",
     "pack:windows": "node tools/pack.mjs win32 x64",
     "pack:mac": "node tools/pack.mjs darwin arm64",
+    "release": "node tools/pack.mjs darwin arm64 --zip && node tools/pack.mjs win32 x64 --zip",
     "player:mac": "sh players/mac/build.sh",
-    "player:windows": "cd players/windows && cargo build --release --target-dir target && node -e \"require('fs').copyFileSync('target/release/player-windows.exe','../bin/player-windows.exe')\"",
+    "player:windows": "node tools/player-windows.mjs",
     "icon": "electron tools/icon.mjs",
     "test": "node --test \"test/*.mjs\""
   },
@@ -21,8 +24,11 @@
     "electron": "^45.8.2"
   },
   "dependencies": {
+    "@xmldom/xmldom": "^0.9.12",
     "budoux": "^0.11.0",
-    "kuromoji": "^0.1.2"
+    "kuromoji": "^0.1.2",
+    "pinyin-pro": "^3.29.5",
+    "to-jyutping": "^3.1.2"
   },
-  "license": "UNLICENSED"
+  "license": "MIT"
 }

@@ -16,4 +16,10 @@ The only part that knows which computer it is on. A player is a small program th
 
 `{"cmd":"toggle"}`, `{"cmd":"next"}`, `{"cmd":"back"}`, `{"cmd":"seek","at":61.5}`, `{"cmd":"open"}` (start the music app)
 
+On Windows, `open` goes to the Microsoft Store page if Apple Music isn’t installed, and `toggle` brings Apple Music up if it is open with nothing chosen.
+
+On Windows the seek message includes an integer `id`, track `name` and duration `dur`. A matching `{"type":"seek","id":1,"ok":true}` confirms that the position changed. A failed or superseded request returns `ok:false`.
+
+On Windows, `{"cmd":"meter","on":true}` asks for `{"type":"level","value":0.4,"low":0.4,"mid":0.2,"high":0.1}` about 45 times a second while a song plays: how loud Apple Music is in three bands. `bands.rs` listens to Apple Music’s own processes and keeps nothing. Where Windows doesn’t allow that, only `value` is sent, from the level Windows keeps. Turning it off stops the listening and sends a final zero.
+
 It ends by itself when stdin closes. It must never start the music app unless it is told to.

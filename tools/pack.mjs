@@ -1,14 +1,59 @@
-// node tools/pack.mjs [darwin|win32] [arm64|x64] : makes the app in dist/. Works from either computer for either computer.
-import { packager } from '@electron/packager'; import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'
-const [platform = process.platform, arch = platform === 'win32' ? 'x64' : process.arch] = process.argv.slice(2), mac = platform === 'darwin', player = mac ? 'player-mac' : 'player-windows.exe'
+// Makes the app in dist/, from either computer for either computer.
+//   node tools/pack.mjs [darwin|win32] [arm64|x64] [--zip]
+// --zip also makes the file to hand to people, and writes its checksum in dist/SHA256SUMS.
+import { packager } from '@electron/packager'
+import { execFileSync } from 'node:child_process'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const zip = process.argv.includes('--zip')
+const [platform = process.platform, arch = platform === 'win32' ? 'x64' : process.arch] = process.argv.slice(2).filter(a => !a.startsWith('--'))
+const mac = platform === 'darwin', player = mac ? 'player-mac' : 'player-windows.exe'
+const { version } = JSON.parse(fs.readFileSync('package.json')), number = version.split('-')[0]
 if (!fs.existsSync('players/bin/' + player)) throw new Error(`players/bin/${player} is missing. See WINDOWS.md or players/mac/build.sh`)
+
+// Only what the app needs to run. BudouX comes with an HTML parser that Aloud has no use for, and the
+// Chinese dictionaries come three times over.
+const own = /^\/(package\.json|CREDITS\.md|LICENSE|licenses|src|fonts|build$|build\/icon\.png|node_modules$)/
+const modules = /^\/node_modules\/(@xmldom|async|budoux|doublearray|kuromoji|lodash|pinyin-pro|to-jyutping|zlibjs)(\/|$)/
+const spare = /^\/node_modules\/(doublearray\/test|kuromoji\/(demo|example|test|build)|budoux\/(bundle|dist|bin|node_modules)|pinyin-pro\/(types|dist\/index\.)|to-jyutping\/(src|dist\/index\.(cjs|js|d\.ts|mjs\.map)))/
+const needed = f => !f || (own.test(f) || modules.test(f)) && !spare.test(f) || ['/players', '/players/bin', '/players/bin/' + player].includes(f)
+
 const [out] = await packager({
-  dir: '.', out: 'dist', overwrite: true, platform, arch, name: 'Aloud', appBundleId: 'local.aloud', appCategoryType: 'public.app-category.music', icon: 'build/icon', asar: false, prune: true,
-  // only what the app needs to run
-  ignore: f => !!f && !(/^\/(package\.json|CREDITS\.md|src|fonts|build$|build\/icon\.png|node_modules)/.test(f) || f === '/players' || f === '/players/bin' || f === '/players/bin/' + player) || /^\/node_modules\/(kuromoji\/(demo|example|test|build)|budoux\/(bundle|dist|bin))/.test(f),
-  extendInfo: { NSAppleEventsUsageDescription: 'Aloud asks Music which song is playing and where it is, to show the words in time.' }, darwinDarkModeSupport: true,
+  dir: '.', out: 'dist', overwrite: true, platform, arch, name: 'Aloud', appVersion: number, buildVersion: number,
+  appBundleId: 'local.aloud', appCategoryType: 'public.app-category.music', icon: 'build/icon', asar: false, prune: true,
+  ignore: f => !needed(f), darwinDarkModeSupport: true,
+  extendInfo: { NSAppleEventsUsageDescription: 'Aloud asks Music which song is playing and where it is, to show the words in time.' },
   win32metadata: { ProductName: 'Aloud', FileDescription: 'Aloud', CompanyName: '' },
 })
-// signed for this computer only, so the Mac remembers the permission it was given
-if (mac && process.platform === 'darwin') execFileSync('codesign', ['--force', '--deep', '--sign', '-', path.join(out, 'Aloud.app')], { stdio: 'inherit' })
+
+// Electron brings its own menus in fifty languages. Aloud has them in one.
+function onlyEnglish(dir, ending) {
+  for (const f of fs.readdirSync(dir)) if (f.endsWith(ending) && !/^en[-_.]/.test(f)) fs.rmSync(path.join(dir, f), { recursive: true })
+}
+const app = path.join(out, 'Aloud.app'), resources = mac ? path.join(app, 'Contents/Resources') : path.join(out, 'resources')
+// The packager leaves an empty folder for each module it was told to skip.
+const lib = path.join(resources, 'app/node_modules')
+for (const f of fs.readdirSync(lib)) if (!fs.readdirSync(path.join(lib, f)).length) fs.rmdirSync(path.join(lib, f))
+if (mac) {
+  onlyEnglish(resources, '.lproj')
+  onlyEnglish(path.join(app, 'Contents/Frameworks/Electron Framework.framework/Versions/A/Resources'), '.lproj')
+  // The app is all anyone gets, so the notices go inside.
+  for (const f of ['LICENSE', 'LICENSES.chromium.html']) fs.copyFileSync(path.join(out, f), path.join(resources, f))
+  // Not a real signature, but it lets macOS remember the permission it was given.
+  if (process.platform === 'darwin') execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' })
+} else onlyEnglish(path.join(out, 'locales'), '.pak')
 console.log(out)
+
+if (zip) {
+  const file = path.resolve('dist', `Aloud-${version}-${mac ? 'mac' : 'windows'}-${arch}.zip`)
+  fs.rmSync(file, { force: true })
+  if (mac) execFileSync('ditto', ['-c', '-k', '--norsrc', '--noextattr', '--keepParent', app, file])
+  else if (process.platform === 'win32') execFileSync('tar', ['-a', '-c', '-f', file, '-C', 'dist', path.basename(out)])
+  else execFileSync('zip', ['-q', '-r', '-X', file, path.basename(out)], { cwd: 'dist' })
+  const sums = path.resolve('dist/SHA256SUMS'), name = path.basename(file), sum = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+  const others = fs.existsSync(sums) ? fs.readFileSync(sums, 'utf8').split('\n').filter(l => l.includes(`Aloud-${version}-`) && !l.endsWith(name)) : []
+  fs.writeFileSync(sums, [...others, `${sum}  ${name}`].sort().join('\n') + '\n')
+  console.log(file, sum)
+}

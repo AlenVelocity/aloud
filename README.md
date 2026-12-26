@@ -1,10 +1,41 @@
+<img src="build/icon.png" width="88" alt="Aloud’s icon">
+
 # Aloud
 
-Shows the words of whatever Apple Music is playing. The cover is so close that it is only light, and every line comes into focus as it is sung.
+Shows the words of whatever Apple Music is playing. The cover colours the room. The words light up as they’re sung.
 
-## Open it
+![Eight looks: Prism, Dive, Stretch, Liquid, Trails, Paper, Coil and Dust, in English, Korean, Japanese and Arabic](docs/looks.jpg)
 
-On this Mac: `dist/Aloud-darwin-arm64/Aloud.app`. The first time, macOS asks if Aloud may control Music. Allow it: that is how it sees the song. On Windows: see [WINDOWS.md](WINDOWS.md).
+## Get it
+
+Aloud needs the Apple Music app. It has no account, and it doesn’t update itself: new versions are on the [releases page](https://github.com/AlenVelocity/aloud/releases/latest).
+
+**On a Mac** with Apple silicon and macOS 13 or later, run this in Terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/AlenVelocity/aloud/main/site/public/install.sh | sh
+```
+
+It downloads the latest release, checks it, puts Aloud in Applications and opens it. [This is all it does](site/public/install.sh). macOS then asks if Aloud may control Music. Allow it: that is how it sees the song.
+
+You can also download `Aloud-x.y.z-mac-arm64.zip` yourself, unzip it and move Aloud to Applications. There is no Apple developer account behind Aloud, so macOS stops a copy that came through a browser. Open it once, then go to System Settings, Privacy & Security, scroll down to Aloud and press **Open Anyway**.
+
+**On Windows**, 64-bit, get [Apple Music from the Microsoft Store](https://apps.microsoft.com/detail/9pfhdd62mxs1), download `Aloud-x.y.z-windows-x64.zip`, unzip the whole folder somewhere it can stay and run `Aloud.exe`. It isn’t signed either, so Windows may warn: **More info**, then **Run anyway**. [WINDOWS.md](WINDOWS.md) has the rest, including what to do if the words are late.
+
+### Build it yourself
+
+You need [Node](https://nodejs.org) 24. The small programs that read the music app are in the repository already, so there is nothing to compile.
+
+```sh
+git clone https://github.com/AlenVelocity/aloud.git
+cd aloud
+npm install
+npm run pack
+```
+
+That makes `dist/Aloud-darwin-arm64/Aloud.app` on a Mac and `dist\Aloud-win32-x64\Aloud.exe` on Windows. A copy you built on your own Mac opens without the warning. On an Intel Mac this is the only way to get one, and nobody has tried it there yet. `npm start` runs Aloud without packing it.
+
+## Keys
 
 | Key | Does |
 | --- | --- |
@@ -12,21 +43,90 @@ On this Mac: `dist/Aloud-darwin-arm64/Aloud.app`. The first time, macOS asks if 
 | space | play or pause |
 | left, right | 5 seconds back or on. With shift: last or next song |
 | , and . | words earlier or later by 0.1 s, remembered for that recording |
-| r | romaji, for songs in Japanese |
-| f, or a double click | full screen |
+| r | romaji: off, below the original, or on its own |
+| l | open the menu |
+| m, shift+m | next or last look |
+| k | the Lyrics page and back |
+| v | a picture and back |
+| + and − | more or less energy, for the looks that use it |
+| f, or a double click on the cover or background | full screen |
 
-Move the mouse for the same things as buttons. Press a line to go there. Scroll to read ahead.
+Hover over the timeline to see the time and the line there. Drag to look through the words. Hold Shift for finer control. Release to jump or press Escape to cancel.
 
-The dot means nobody is singing. It gets sharp as the next line begins.
+Click a line to go there. Scroll to read ahead. Click Back to song or press Escape to follow along again. Three dots mark a break in the singing.
+
+If something else needs Ctrl+Alt+L, quit Aloud and change `shortcut` in `settings.json`. Leave it empty to turn it off. On a Mac the file is in `~/Library/Application Support/Aloud`, on Windows in `%APPDATA%\Aloud`. On a Polish keyboard, for one, AltGr+L is a letter.
+
+In full screen, or while a look is on, the controls step away. Move the pointer to bring them back.
+
+## Looks
+
+The three dots beside the title open the menu. Rest the pointer on a tile and the whole window tries it on. Click to keep it, or move away and it goes back.
+
+- **Auto** casts every song: one look for the verses, another for the hook, a picture for the long breaks. The same song always gets the same cast, and it only cuts where a line starts.
+- **Lyrics** is the whole song, line by line.
+- **Prism**, **Paper**, **Dive**, **Stretch**, **Coil**, **Liquid**, **Dust** and **Trails** are made of the words, so they need timed lyrics.
+- **Melt**, **Sleeve**, **Iris**, **Slipstream** and **Silk** are pictures. They play under any song, and the words are sung over them if there are any.
+
+The colours come from the cover. Directions, shapes and layouts come from the song itself, so two songs in the same look differ, and a song looks the same every time it plays.
+
+**Energy** goes from 0 to 20 and starts at 10. The line under it says what it does to the look you have on: how far the plates slide in Prism, how hard the words land in Paper, how far the grains fly in Dust. Dive, Stretch, Coil, Liquid and the Lyrics page set their own.
+
+Aloud keeps one look for songs with words and one for songs without. Both apply to every song.
+
+## Languages
+
+A song is shown in the language it is sung in. Many have been filed in two languages, or translated, or spelled out, so Aloud weighs up what the title says, what Apple’s copy says, where the song comes from and what most people filed. A song called “Japanese ver.” gets the Japanese words, and the original keeps its own. If the only words around are in the wrong language, Aloud shows none.
+
+**Romaji** in the menu has three places. **Off** is the original alone. **Below** puts the same line in Latin letters under it. **Only** puts those letters in its place, where they are set, timed and moved like any other line. The row takes the name of what it does for the song: Romaji for Japanese, Romaja for Korean, Pinyin for Chinese, Jyutping for Cantonese, Latin for the rest.
+
+Aloud spells out Japanese, Korean, Chinese, Cantonese, Cyrillic, Greek and the scripts of India on this computer. Arabic and Hebrew are written without most of their vowels, and Thai doesn’t show where its words end, so those three need a reading from Apple. The row is dimmed when there isn’t one.
+
+## Second voices
+
+Words in brackets are a second singer, in lyrics and in titles. Aloud drops the brackets and draws that voice hollow, next to the solid lead. If it is sung over the lead they share the screen. If it answers once the lead is done, it rings out behind it.
+
+## Timing
+
+Aloud uses word times where available. If the source only marks a line or bunches words at the end, the line lights together. A measured end lets Aloud hold a syllable. With reduced motion on, every look shows the settled line and nothing travels.
+
+**Every song**, on Windows, moves the words of every song, for playback reports that lag. To the left is earlier. **This song** moves just the current recording. Windows seeks snap to the nearest available whole second.
+
+Aloud shows cached lyrics immediately. It rechecks older timing formats and revisits timed entries after two weeks, keeping the cached copy if the new result loses word coverage or differs substantially in wording. Imported timings stay local and take priority.
+
+For a recording with better timings on disk, choose **Use a file…** in the menu. Aloud reads absolute line and span times, including [AMLL background vocals](https://github.com/amll-dev/amll-ttml-db/blob/main/instructions/ttml-specification-en.md) marked `ttm:role="x-bg"`. Simultaneous starts and explicitly overlapping lines also get their own space. Aloud saves the parsed lyrics locally for that recording. **Undo** goes back to the lyrics Aloud found and keeps the original file.
+
+## Sound
+
+Dust, Melt, Sleeve, Iris, Slipstream and Silk move with the music on Windows. The other looks follow the singing alone. While one of the six is on screen and a song is playing, Aloud’s helper listens to the sound Apple Music is making and works out how loud the low, middle and high parts are. The sound stays in memory for that moment. It is never saved or sent, and no other app and no microphone is listened to. If Windows doesn’t allow it, Aloud uses the single level Windows keeps for Apple Music.
+
+On a Mac every look follows the song’s clock and its words.
+
+## SignalRGB on Windows
+
+The optional [Aloud effect](src/signalrgb/Aloud.html) ships in `resources/app/src/signalrgb`. Copy `Aloud.html` to the SignalRGB custom effects folder (normally `Documents/WhirlwindFX/Effects`), restart SignalRGB and select Aloud. Turn on **SignalRGB** in Aloud’s menu. For a room-wide shader, turn on **Prism lighting** in the effect’s [SignalRGB controls](https://docs.signalrgb.com/developer/lightscripts/meta-tags-/). It works with every look, and with songs that have no words. On a 2D-only renderer such as Ultralight, Aloud computes the same waves on a smaller grid. If neither rendering path is available, it keeps the regular colour wash. Select your previous effect to switch back.
+
+Lighting starts off. When enabled, Aloud sends colours and motion values to the [SignalRGB canvas event API](https://docs.signalrgb.com/developer/lightscripts/creating-dev-integrations/) at `127.0.0.1:16034`. The effect uses your existing device layout. The room follows phrase changes, held notes and backing vocals even with Aloud hidden. It fades to black on pause or loss of contact. The messages contain no audio, lyrics or song identifiers.
 
 ## Work on it
 
-`npm install`, then `npm start`. `npm run pack` makes the app in `dist/`.
+`npm install`, then `npm start`. `npm test` runs the tests. `npm run pack` makes the app in `dist/`. `npm run release` makes both apps, the two files to hand out and their checksums.
 
 - `players/` reads the music app. The only part that differs between Mac and Windows. [players/README.md](players/README.md)
-- `src/main/` finds lyrics, writes romaji, keeps settings, owns the window.
+- `src/main/` finds lyrics, spells them out, keeps settings, owns the window.
+- `src/shared/` knows languages and times. The app and the page both use it.
 - `src/page/` keeps time and holds the controls.
-- `src/stage/` draws. It can be swapped, and a finished film can stand in for it. [src/stage/README.md](src/stage/README.md)
+- `src/stage/` draws. [src/stage/README.md](src/stage/README.md) Each look is one file. [src/stage/looks/README.md](src/stage/looks/README.md)
 - `tools/icon.mjs` makes the icons from `build/icon.svg`. `tools/pretend.mjs` is a music app that isn't there, for testing without playing anything. `tools/drive.mjs` talks to a running Aloud.
 
-Lyrics come from [LRCLIB](https://lrclib.net). They are kept in the app's own data folder and nowhere else. Aloud sends LRCLIB and Apple's public search the song's name and artist, and nothing about you.
+## Where the words come from
+
+Apple Music keeps the lyrics it has shown in a cache on this computer. Aloud looks there first and only reads. It doesn’t sign in to anything or ask Apple for lyrics. Apple’s lyrics often time a whole line at once. If [LRCLIB](https://lrclib.net) has word times for the same line, Aloud uses Apple’s words with those times.
+
+If the song isn’t in the cache, the words come from LRCLIB. The bottom of the menu says which one you are reading. The cache is not a public interface, so an Apple Music update can break this. Aloud then carries on with LRCLIB. On Windows, Apple Music may only save a song’s lyrics once its own lyrics panel has been open.
+
+Lyrics are kept in the app’s own data folder and nowhere else. Aloud sends LRCLIB and Apple’s public search the song’s name and artist, and nothing about you. If a song from Korea, Japan, China or somewhere else is filed in English, it also asks Apple’s shop there what the song is called.
+
+## Licence
+
+[MIT](LICENSE). The typefaces, dictionaries and libraries that come with Aloud have their own, all listed in [CREDITS.md](CREDITS.md). Aloud isn’t made by Apple and has nothing to do with it.
