@@ -191,6 +191,8 @@ export function plan(record) {
     lastKind = kind
     // How it lives while it is sung.
     if (kind === 'pull' || kind === 'echo' || s.step != null || !s.line.words || s.title) s.live = 'kick'
+    // After a wait the camera has been looking at it for a while, so its words are there already.
+    else if (long || p.dots) s.live = r(i, 25) < .5 ? 'tone' : 'kick'
     else {
       const table = { tone: .4 + taste.live[0], seeds: .4 + taste.live[1], stroke: s.hollow ? 0 : .3 + taste.live[2] }
       table[lastLive] = 0

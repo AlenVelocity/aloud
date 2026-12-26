@@ -65,6 +65,16 @@ test('the name comes once, and wherever nobody sings there are dots', () => {
   })
 })
 
+test('after a wait the next words are already in sight', () => {
+  const word = (text, t, end) => ({ text, t, end, release: end }), seen = new Set()
+  const line = (t, a, b) => ({ t, end: t + 2, text: `${a} ${b}`, words: [word(a, t, t + 1), word(b, t + 1, t + 2)] })
+  for (let n = 0; n < 60; n++) {
+    const shots = plan(score({ key: 'wait' + n, name: 'Soundcheck', artist: 'Aloud', dur: 40, vocals: [], lines: [line(1, 'Check', 'one'), line(3.1, 'Check', 'two'), line(12, 'Leave', 'it'), line(17, 'on', 'tonight'), line(19.2, 'nearly', 'home')] }))
+    shots.forEach((s, i) => { if (i > 1 && s.cue - shots[i - 1].end > 1.3 || shots[i - 1]?.dots) assert.ok(['kick', 'tone'].includes(s.live)); seen.add(s.live) })
+  }
+  assert.equal(seen.size, 4, 'the other lines keep every way of arriving')
+})
+
 test('a short intro is only the name, and a song without words keeps falling through it', () => {
   assert.ok(!cut(20, at([8, 11], [12, 19])).some(s => s.dots))
   const silent = cut(60, [])
