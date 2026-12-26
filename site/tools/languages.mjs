@@ -15,7 +15,7 @@ import { scriptOf } from '../../src/shared/script.js'
 // written without spaces.
 const LINES = [
   ['es', 'Español', 'Spanish', 'El gato sigue dormido (sigue dormido)'],
-  ['uk', 'Українська', 'Ukrainian', 'Кіт ще спить (ще спить)'],
+  ['uk', 'Українська', 'Ukrainian', 'Кіт усе ще спить (усе ще спить)'],
   ['ja', '日本語', 'Japanese', '猫は|まだ|寝ている (寝ている)'],
   ['ko', '한국어', 'Korean', '고양이는 아직 자고 있어 (자고 있어)'],
   ['zh', '中文', 'Chinese', '小猫|还在|睡觉 (还在|睡觉)'],
@@ -38,7 +38,8 @@ for (const [id, name, english, marked] of LINES) {
 fs.writeFileSync(at('../src/languages.json'), '[\n' + out.map(l => '  ' + JSON.stringify(l)).join(',\n') + '\n]\n')
 
 // Only the letters the page shows. Anything a visitor types beyond them comes from their own system.
-const used = f => [...new Set(out.filter(f).map(l => l.text + l.name + (l.romaji ?? '') + (l.romaji ?? '').toUpperCase()).join('') + ' ()?!.,')].join('')
+// Most looks set a line in capitals, and Greek ones lose their accents.
+const used = f => [...new Set(out.filter(f).map(l => l.text + l.text.toUpperCase() + l.text.toLocaleUpperCase('el') + l.name + (l.romaji ?? '') + (l.romaji ?? '').toUpperCase()).join('') + ' ()?!.,')].join('')
 const FACES = { 'noto-jp': l => l.id === 'ja', 'noto-kr': l => l.id === 'ko', 'noto-sc': l => /zh|yue/.test(l.id), 'noto-arabic': l => l.id === 'ar', 'noto-devanagari': l => l.id === 'hi', sofia: l => /uk|el/.test(l.id), 'sofia-tall': l => /uk|el/.test(l.id),
   // Pinyin on its own is set in this one, because most Latin faces lack its marks.
   noto: l => l.id === 'zh' }
