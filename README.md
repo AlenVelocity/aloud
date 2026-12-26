@@ -66,7 +66,7 @@ The three dots beside the title open the menu. Rest the pointer on a tile and th
 - **Auto** casts every song: one look for the verses, another for the hook, a picture for the long breaks. The same song always gets the same cast, and it only cuts where a line starts.
 - **Lyrics** is the whole song, line by line.
 - **Prism**, **Paper**, **Dive**, **Stretch**, **Coil**, **Liquid**, **Dust** and **Trails** are made of the words, so they need timed lyrics.
-- **Melt**, **Sleeve**, **Iris**, **Slipstream** and **Silk** are pictures. They play under any song, and the words are sung over them if there are any.
+- **Melt**, **Sleeve**, **Iris**, **Slipstream** and **Silk** are pictures. They play under any song, and don’t show the words.
 
 The colours come from the cover. Directions, shapes and layouts come from the song itself, so two songs in the same look differ, and a song looks the same every time it plays.
 

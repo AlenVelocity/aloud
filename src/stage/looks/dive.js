@@ -595,7 +595,8 @@ export function open(canvas) {
       let q = m, depth = 0
       // The walls of the letter it is in stand nearer than the line, so they part.
       const walls = i => {
-        const since = Math.max(0, t - shots[i + 1].land)
+        // Nothing comes after the last line, so it has no landing of its own.
+        const since = Math.max(0, t - (shots[i + 1].land ?? t))
         return about(w / 2, h * .45, 1 + .45 * (1 - Math.exp(-since / 3.2)), .025 * (1 - Math.exp(-since / 4)) * (i % 2 ? 1 : -1))
       }
       for (let i = k - 1; i >= Math.max(0, k - 2); i--) {

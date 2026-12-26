@@ -6,8 +6,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { declare, serve } from '../src/main/scheme.js'
-import { addRomaji } from '../src/main/romaji.js'
-import { isCJ } from '../src/shared/text.js'
+import { spellOut, tongueOf } from '../src/main/reading/index.js'
+import { readable, joined } from '../src/shared/reading.js'
 
 const [what, look, ...rest] = process.argv.slice(process.argv.findIndex(a => a.endsWith('look-main.mjs')) + 1)
 const flag = Object.fromEntries(rest.map(a => { const m = a.match(/^--([^=]+)=?(.*)$/); return m ? [m[1], m[2] || true] : [a, true] }))
@@ -45,8 +45,8 @@ app.whenReady().then(async () => {
     }
     const given = await readSong()
     if (!flag.plain) {
-      const need = given.lyrics.lines.filter(l => !l.romaji && isCJ(l.text)), got = need.length ? await addRomaji(need) : []
-      need.forEach((l, i) => { if (got[i]) l.romaji = got[i] })
+      const need = given.lyrics.lines.filter(l => !l.romaji && readable(l)), got = need.length ? await spellOut(need, tongueOf(given.lyrics)) : []
+      need.forEach((l, i) => { if (got[i]) l.romaji = joined(got[i]) })
     }
     const [w, h] = String(flag.size || (what === 'bench' ? '2560x1440' : '1280x720')).split('x').map(Number)
     const setup = { look, ...given, w, h, dpr: num('dpr', w > 1600 ? 1.5 : 1), wild: num('wild', .5), levels: !flag.quiet }

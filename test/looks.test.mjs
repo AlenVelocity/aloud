@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LOOKS, fileOf } from '../src/stage/looks/index.js'
 import { cast, picture, shotAt } from '../src/stage/looks/director.js'
+import { frameFor } from '../src/stage/looks/frame.js'
 import { read, inks } from '../src/stage/kinetic/ink.js'
 import { score } from '../src/stage/kinetic/score.js'
 import { makeEars } from '../src/page/ears.js'
@@ -122,4 +123,28 @@ test('settings from the last version carry over', () => {
   assert.equal(migrate({ romaji: false }).romaji, 'off')
   assert.equal(migrate({ romaji: 'only' }).romaji, 'only')
   assert.ok(valid.look('trails') && valid.visual('melt') && !valid.visual('trails') && !valid.wild(2.5) && valid.wild(20) && valid.romaji('both') && !valid.romaji(true))
+})
+
+// A canvas that only checks that everything has a place to go. Inside a letter there is always ink.
+function sheet(width, height) {
+  const ctx = new Proxy({ canvas: { width, height } }, {
+    get: (o, k) => k in o ? o[k]
+      : k === 'measureText' ? s => ({ width: s.length * 60, actualBoundingBoxLeft: 0, actualBoundingBoxRight: s.length * 60, actualBoundingBoxAscent: 90, actualBoundingBoxDescent: 0 })
+      : k === 'getImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(255) })
+      : (...args) => assert.ok(args.every(v => typeof v !== 'number' || Number.isFinite(v)), `${String(k)}(${args})`),
+  })
+  return { width, height, getContext: () => ctx }
+}
+
+test('Dive keeps the letters it is in, right to the end of a song', async t => {
+  const before = globalThis.OffscreenCanvas
+  globalThis.OffscreenCanvas = class { constructor(w, h) { return sheet(w, h) } }
+  t.after(() => { globalThis.OffscreenCanvas = before })
+  const { open } = await import('../src/stage/looks/dive.js')
+  for (let key = 0; key < 6; key++) {
+    const canvas = sheet(960, 540), look = open(canvas)
+    const record = score({ key: 'end' + key, name: 'Soundcheck', artist: 'Aloud', dur: 16, lines: ['Check one two', 'The kettle is on', 'Leave the light on'].map((text, i) => ({ t: 1 + i * 3, end: 3 + i * 3, text })) })
+    look.song(record)
+    for (let at = 0; at < 16; at += .1) look.draw(frameFor(record, inks(1, null), canvas, at, at - .1))
+  }
 })
