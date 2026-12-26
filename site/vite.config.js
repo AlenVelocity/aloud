@@ -2,8 +2,7 @@ import { defineConfig } from 'vite'
 
 // Where the page lives. Link previews and the page without scripts need it in
 // full; with scripts, the install line follows the address it is opened on.
-// Change it to https://aloud.alen.is once that resolves.
-const SITE = process.env.SITE ?? 'https://aloud-taupe.vercel.app'
+const SITE = process.env.SITE ?? 'https://aloud.alen.is'
 
 // The page runs the app's own looks, so the build reaches out of this folder
 // into ../src and ../fonts. Vercel has to be told that: see README.md.

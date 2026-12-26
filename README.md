@@ -2,7 +2,7 @@
 
 # Aloud
 
-Shows the words of whatever Apple Music is playing. The cover colours the room. The words light up as they’re sung. [Try the looks in your browser](https://aloud-taupe.vercel.app).
+Shows the words of whatever Apple Music is playing. The cover colours the room. The words light up as they’re sung. [Try the looks in your browser](https://aloud.alen.is).
 
 ![Eight looks: Prism, Dive, Stretch, Liquid, Trails, Paper, Coil and Dust, in English, Korean, Japanese and Arabic](docs/looks.jpg)
 
@@ -13,7 +13,7 @@ Aloud needs the Apple Music app. It has no account, and it doesn’t update itse
 **On a Mac** with Apple silicon and macOS 13 or later, run this in Terminal:
 
 ```sh
-curl -fsSL https://aloud-taupe.vercel.app/install.sh | sh
+curl -fsSL https://aloud.alen.is/install.sh | sh
 ```
 
 It downloads the latest release, checks it, puts Aloud in Applications and opens it. [This is all it does](site/public/install.sh). macOS then asks if Aloud may control Music. Allow it: that is how it sees the song.
@@ -117,7 +117,7 @@ Lighting starts off. When enabled, Aloud sends colours and motion values to the 
 - `src/shared/` knows languages and times. The app and the page both use it.
 - `src/page/` keeps time and holds the controls.
 - `src/stage/` draws. [src/stage/README.md](src/stage/README.md) Each look is one file. [src/stage/looks/README.md](src/stage/looks/README.md)
-- `site/` is [the page](https://aloud-taupe.vercel.app). It runs the looks from `src/`. [site/README.md](site/README.md)
+- `site/` is [the page](https://aloud.alen.is). It runs the looks from `src/`. [site/README.md](site/README.md)
 - `tools/icon.mjs` makes the icons from `build/icon.svg`. `tools/pretend.mjs` is a music app that isn't there, for testing without playing anything. `tools/drive.mjs` talks to a running Aloud.
 
 ## Where the words come from

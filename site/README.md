@@ -1,6 +1,6 @@
 # The page
 
-The site for [Aloud](../README.md), at https://aloud-taupe.vercel.app and soon at aloud.alen.is. The address is also written in `vite.config.js`, for link previews. It runs the app’s own looks from `../src`, so what is on the page is what is in the app.
+The site for [Aloud](../README.md), at https://aloud.alen.is. The address is also written in `vite.config.js`, for link previews. It runs the app’s own looks from `../src`, so what is on the page is what is in the app.
 
 ```sh
 npm ci
