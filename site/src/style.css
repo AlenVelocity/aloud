@@ -128,7 +128,7 @@ header p { color: var(--soft) }
 
 /* Where you are takes room from where you aren't. */
 #marks { display: contents }
-#hand { display: none }
+#ticks, #hand { display: none }
 #track { display: flex; height: 64px; background: var(--deep) }
 #track a { flex: calc(var(--wide) * var(--w, 1)) 1 0; padding: 14px 12px; color: var(--soft); text-decoration: none; --gap: calc(14px * var(--w, 1)); transition: color .16s }
 #track a:first-child { padding-left: 20px }
@@ -147,7 +147,7 @@ header p { color: var(--soft) }
 #ways article { --back: var(--loud); --ink: var(--on); --key: var(--room); --cap: var(--words); padding: 24px 20px 32px; background: var(--back); color: var(--ink) }
 #ways article + article { --back: var(--room); --ink: var(--words); --key: var(--words); --cap: var(--room) }
 #ways h3 { height: 96px; margin-bottom: 20px }
-#ways article > p, #ways details p { max-width: 58ch; text-wrap: pretty }
+#ways article > p, #ways details p { max-width: 52ch; text-wrap: pretty }
 #ways article > * + * { margin-top: 14px }
 #ways .press { height: 64px; background: var(--key); color: var(--cap) }
 .command { display: flex; background: var(--on); color: var(--loud) }
@@ -276,8 +276,9 @@ html:not(.js) #ways .press { font-size: 48px }
   #panels { grid-area: 2 / 3 }
 
   #marks { grid-area: 1 / 1 / 2 / 4; margin: 0 0 4px 36px; position: relative; display: grid; grid-template-columns: repeat(4, 1fr) }
-  #marks::before { content: ''; position: absolute; inset: auto 0 13px; height: 7px; opacity: .42; pointer-events: none;
-    background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px calc((100% - 2px) / 60)) }
+  /* Boxes and not a gradient: a browser puts each one on whole pixels, so they all come out as wide. */
+  #ticks { position: absolute; inset: auto 0 13px; height: 7px; display: flex; justify-content: space-between; opacity: .42; pointer-events: none }
+  #ticks i { width: 2px; background: currentColor }
   #hand { display: block; position: absolute; left: calc(var(--at, 0) * 25%); bottom: 10px; width: 4px; height: 13px; margin-left: -1px; background: var(--loud); pointer-events: none }
   #track #marks a { height: auto; padding: 14px 0 0; --gap: 4px; --tall: 14px }
 

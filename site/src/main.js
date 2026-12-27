@@ -94,6 +94,7 @@ function enter(n) {
 // ---- where the page is
 const HOLD = 900, EDGE = .07, STOPS = [...document.querySelectorAll('#track a')]
 let H = 1, base = -1, landed = 0, near = -1, spread = '', hand = -1
+$('ticks').innerHTML = '<i></i>'.repeat(61)
 function measure() {
   html.style.setProperty('--under', $('dock').offsetHeight + 'px')
   H = $('page').offsetHeight / 4
