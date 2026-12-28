@@ -108,6 +108,7 @@ The default app data root is `~/Library/Application Support/Aloud` on Mac and `%
 | --- | --- |
 | `settings.json` | Window state, look preferences and recording offsets. Survives replacing the app. |
 | `lyrics/` | Parsed results keyed by recording. Three-day expiry for non-timed results and conditional refresh of timed entries. Expiry on read does not delete a file. |
+| `picked/` | The version of the lyrics somebody chose for a recording. Goes away when they return to Aloud's pick or a file. |
 | `imported/` | Preferred parsed TTML per recording. Undo removes this copy and starts ordinary resolution again. |
 | `covers/` | Local artwork JPEGs. Startup cleanup by modification time. |
 | `films/` | Optional user-supplied executable pages and manifests. Only use trusted contents. |

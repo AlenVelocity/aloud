@@ -56,6 +56,10 @@ export interface Recording {
 interface LyricMetadata {
   source?: 'apple'
   local?: boolean
+  /** The id of the version somebody chose by hand. Nothing replaces it but another choice. */
+  picked?: string
+  /** An imported file that is kept, but was turned down for another version. */
+  unused?: boolean
   lang?: string
   timingVersion?: number
   sync?: 'word' | 'line'
@@ -82,6 +86,12 @@ export interface MissingLyrics extends LyricMetadata {
   online?: boolean
 }
 export type Lyrics = TimedLyrics | UntimedLyrics | MissingLyrics
+
+/** One way a song has been written down: aloud is the automatic pick, file is the user's own, lrclib:123 an upload. */
+export interface Version {
+  id: string
+  lyrics: TimedLyrics | UntimedLyrics
+}
 
 export interface ParsedLyrics extends TimedLyrics {
   lines: TimedLine[]

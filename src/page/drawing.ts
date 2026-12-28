@@ -9,6 +9,8 @@ import type { makeEars } from './ears.js'
 import type { makeControls } from './controls.js'
 import type { PageScore } from './prepare-song.js'
 import type { VisibleLook } from './selection.js'
+import type { makeVersions } from './versions.js'
+import { setTongue } from '/stage/index.js'
 import { element as $ } from './dom.js'
 
 interface Drawing {
@@ -18,6 +20,9 @@ interface Drawing {
   looks: ReturnType<typeof openLooks>
   film: Awaited<ReturnType<typeof openFilm>> | null
   ui: ReturnType<typeof makeControls>
+  versions: ReturnType<typeof makeVersions>
+  /** What the words of this song are set in. Every version beside it can want something else. */
+  tongue: string | undefined
   ears: ReturnType<typeof makeEars>
   clock: { time(): number }
   playhead: { time(): number }
@@ -51,11 +56,15 @@ export function drawing(host: Drawing) {
   const body = document.body.classList
   const now = () => performance.now()
   let warmed = -1,
-    bright = 1
+    bright = 1,
+    // What should be on the screen has been painted since the song or the page changed.
+    fresh = false
   // ---- frames
   const stats: { gap: number[]; draw: number[]; n: number } = { gap: [], draw: [], n: 0 }
   let before = 0,
-    painted = -Infinity
+    painted = -Infinity,
+    // The versions beside each other keep their own time. The Lyrics page would leave them none.
+    paintedVersions = -Infinity
   // Left alone for long, it steps back.
   function dim(moving: boolean, rest: number, dt: number) {
     const to = moving ? 1 : rest > deepDimAfterSeconds ? 0.1 : rest > dimAfterSeconds ? 0.4 : 1
@@ -72,9 +81,11 @@ export function drawing(host: Drawing) {
     const elapsedMs = timestampMs - before,
       dt = Math.min(maxFrameSeconds, elapsedMs / 1000)
     before = timestampMs
-    const { stage, looks, film, nudge, score, ink, moving } = host
+    const { stage, looks, film, nudge, score, ink, moving, versions } = host
+    setTongue(host.tongue)
     display.size(stage)
     ui.tick(dt)
+    versions.tick(dt)
     const rest = (now() - host.stillSinceMs) / 1000
     dim(moving, rest, dt)
     if (film) {
@@ -82,8 +93,30 @@ export function drawing(host: Drawing) {
       film.draw(0, 0, 0, Math.max(0, clock.time() - nudge))
       return
     }
-    const preview = ui.preview,
-      floor = body.contains('full') && !ui.open ? 0 : display.floor
+    const preview = ui.preview
+    if (versions.up) {
+      const due = moving || preview != null || rest <= stopDrawingAfterSeconds || !versions.settled
+      if (due && timestampMs - paintedVersions >= minimumLookIntervalMs && host.holdUntilMs <= now()) {
+        paintedVersions = timestampMs
+        versions.draw({
+          timeSeconds: preview ?? playhead.time(),
+          nowMs: timestampMs,
+          moving,
+          ink,
+          wild: host.wild / 20,
+          still: reduced.matches || preview != null,
+          levels: ears.levels(),
+        })
+        setTongue(host.tongue)
+        if (versions.covers) stats.n++
+      }
+      if (versions.covers) {
+        fresh = false
+        $('follow').hidden = true
+        return
+      }
+    }
+    const floor = body.contains('full') && !ui.open ? 0 : display.floor
     const t = Math.max(0, (preview ?? playhead.time()) - (score?.kind === 'timed' ? nudge : 0))
     const id = host.holdUntilMs > now() ? host.showing : wanted(t)
     if (
@@ -91,6 +124,7 @@ export function drawing(host: Drawing) {
       preview == null &&
       rest > stopDrawingAfterSeconds &&
       id === host.showing &&
+      fresh &&
       (id !== 'lyrics' || (stage.resting && stage.floor === floor))
     )
       return
@@ -119,6 +153,7 @@ export function drawing(host: Drawing) {
       if (id === 'lyrics') show('lyrics')
       stage.draw(t, dt, { moving, floor, scrubbing: preview != null, reduced: reduced.matches })
     }
+    fresh = id === host.showing
     const cue =
       [stage.cueAt(t), ...(score?.vocals || []).filter((v) => v.t <= t && t < v.end).map((v) => v.text)]
         .filter(Boolean)
@@ -152,8 +187,13 @@ export function drawing(host: Drawing) {
   return {
     stats,
     frame,
-    resetWarmup() {
+    /** Other words, or a while without drawing any. */
+    reset() {
       warmed = -1
+      fresh = false
+    },
+    get fresh() {
+      return fresh
     },
   }
 }

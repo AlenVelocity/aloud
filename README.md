@@ -58,6 +58,7 @@ On a Mac Aloud follows Apple Music.
 | r | romaji: off, below the original, or on its own |
 | l | open the menu |
 | p | choose a player, on Windows |
+| s | every version of the lyrics, or back |
 | m, shift+m | next or previous look |
 | k | switch to the Lyrics page, or back |
 | v | switch to one of the picture looks, or back |
@@ -103,9 +104,11 @@ Words in brackets are a second singer, in lyrics and in titles. Aloud drops the 
 
 Aloud uses word times where available. If the source only marks a line or bunches words at the end, the line lights together. A measured end lets Aloud hold a syllable. With reduced motion on, every look shows the settled line and nothing travels.
 
-**Every song**, on Windows, moves the words of every song, for speakers or headphones that lag. To the right is later. **This song** moves just the current recording. Apple Music on Windows can only be moved to whole seconds, so the timeline snaps to them.
+**Every song**, on Windows, moves the words of every song, for speakers or headphones that lag. To the right is later. **This song** moves just the current recording, and each version of its lyrics has its own value. Apple Music on Windows can only be moved to whole seconds, so the timeline snaps to them.
 
 Aloud shows cached lyrics immediately. It rechecks older timing formats and revisits timed entries after two weeks, keeping the cached copy if the new result loses word coverage or differs substantially in wording. Imported timings stay local and take priority.
+
+If the words are wrong or late, choose **Versions** in the menu. Every version of the song’s lyrics that Aloud can find plays along side by side, in the look you have on. The row at the top changes the look. Under each one is how it differs from the one in use. Click one to see it in the whole window, step through the rest with the up and down arrows, and keep one with **Use this**. Aloud remembers it for that recording and doesn’t replace it with anything else. To go back, use the one called Aloud’s pick.
 
 For a recording with better timings on disk, choose **Use a file…** in the menu. Aloud reads absolute line and span times, including [AMLL background vocals](https://github.com/amll-dev/amll-ttml-db/blob/main/instructions/ttml-specification-en.md) marked `ttm:role="x-bg"`. Simultaneous starts and explicitly overlapping lines also get their own space. Aloud saves the parsed lyrics locally for that recording. **Undo** goes back to the lyrics Aloud found and keeps the original file.
 

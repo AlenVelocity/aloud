@@ -62,7 +62,7 @@ const {
 } = playback
 const lighting = makeLighting(() => {
   const { song } = playback
-  return { song, nudge: sync() + ((song && settings.nudge[song.key]) || 0) }
+  return { song, nudge: sync() + playback.nudge }
 })
 function onState(state: PlayerState) {
   const accepted = playback.onState(state)
@@ -155,7 +155,7 @@ function awake() {
 ipcMain.on('aloud', async (e, ...args: unknown[]) => {
   if (e.sender !== win?.webContents || !isPageMessage(args)) return
   const [type, v] = args
-  const { song, last, wire, changeLyrics, addMissingReadings } = playback
+  const { song, last, wire, changeLyrics, versions } = playback
   if (type === 'ready') {
     ready = true
     listen(false)
@@ -177,8 +177,7 @@ ipcMain.on('aloud', async (e, ...args: unknown[]) => {
   else if (type === 'player') players.pick(v)
   else if (type === 'auto') players.auto(v)
   else if (type === 'nudge' && song && v.key === song.key) {
-    if (v.by) settings.nudge[v.key] = v.by
-    else delete settings.nudge[v.key]
+    playback.setNudge(v.by, v.id)
     save()
   } else if (type === 'sync' && !mac) {
     settings.shift = v
@@ -201,14 +200,12 @@ ipcMain.on('aloud', async (e, ...args: unknown[]) => {
     song.palette = v.colors
     song.reduced = !!v.reduced
   } else if (type === 'lyricFile' && song && v?.key === song.key) await changeLyrics(song, !!v.reset)
+  else if (type === 'versions' && song && v.key === song.key) await versions.list(song)
+  else if (type === 'version' && song && v.key === song.key) await versions.use(song, v.id)
   else if (type === 'romaji') {
     settings.romaji = v
     save()
-    const me = song
-    if (me) {
-      await addMissingReadings(me)
-      if (me === playback.song) tell('lyrics', wire(me))
-    }
+    if (song) await playback.respell(song)
   } else if (type === 'full') win.setFullScreen(!win.isFullScreen())
   else if (type === 'chrome' && mac) win.setWindowButtonVisibility(!!v || win.isFullScreen())
   else if (type === 'close') win.close()

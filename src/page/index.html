@@ -13,6 +13,22 @@
 <button id="idle" hidden></button>
 <button id="elsewhere" popovertarget="players" hidden>Pick from what’s open</button>
 
+<section id="versions" aria-label="Versions of the lyrics" hidden>
+  <header>
+    <button id="leave"><svg viewBox="0 0 24 24"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>Back</button>
+    <div id="lineup" class="looks" role="radiogroup" aria-label="Look"></div>
+    <div id="status"><p id="tally" aria-live="polite"></p><button id="again" class="value">Try again</button></div>
+  </header>
+  <div id="sheet"><div id="deal"></div></div>
+  <div id="nothing"><p id="nothingSays" aria-live="polite"></p><button id="nothingDo" class="value"></button></div>
+</section>
+<div id="trial" role="group" aria-label="Trying a version">
+  <button id="all"><svg viewBox="0 0 24 24"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>Versions</button>
+  <div id="steps" class="scale throw" aria-label="Version" title="Up and down arrows"></div>
+  <p aria-live="polite"><b id="trialWhat"></b><span id="trialFrom"></span></p>
+  <button id="use">Use this</button>
+</div>
+
 <main id="now">
   <div id="cover"></div>
   <div id="meta">
@@ -23,7 +39,7 @@
       <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
     </button>
     <div id="tools" popover role="dialog" aria-label="Look and lyrics">
-      <div id="looks" role="radiogroup" aria-label="Look"></div>
+      <div id="looks" class="looks" role="radiogroup" aria-label="Look"></div>
       <p id="says" aria-live="polite"></p>
       <div class="row" id="wildRow"><span>Energy</span><div id="wild" class="scale" aria-label="Energy" aria-describedby="feel"></div>
         <button id="wildValue" class="value" title="Back to 10 (+ and −)">10</button></div>
@@ -36,7 +52,7 @@
         <button id="romaValue" class="value" title="Next (R)">Off</button></div>
       <div class="row" id="lightRow"><span title="Sends the colours to the Aloud effect in SignalRGB">SignalRGB</span><div id="lighting" class="scale throw" aria-label="SignalRGB"></div>
         <button id="lightValue" class="value">Off</button></div>
-      <div class="row" id="sourceRow"><p id="source"></p><button id="lyricFile" class="value"></button></div>
+      <div class="row" id="sourceRow"><p id="source"></p><button id="others" class="value" title="Other versions of these lyrics (S)">Versions</button><button id="lyricFile" class="value"></button></div>
     </div>
   </div>
   <div id="bar" role="group" aria-label="Playback">

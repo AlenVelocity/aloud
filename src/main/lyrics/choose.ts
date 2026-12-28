@@ -160,6 +160,42 @@ function pair(a: KeyedLine[], b: KeyedLine[]) {
 }
 const agree = (a: KeyedLine[], b: KeyedLine[]) => (2 * pair(a, b).length) / (a.length + b.length || 1)
 
+// The lines that are in both of them only once can be told apart however far away they are.
+function pairApart(a: KeyedLine[], b: KeyedLine[]) {
+  const once = (lines: KeyedLine[]) => {
+    const at = new Map<string, number>()
+    lines.forEach((l, i) => at.set(l.k, at.has(l.k) ? -1 : i))
+    return at
+  }
+  const theirs = once(b)
+  return [...once(a)]
+    .map(([k, i]): [number, number] => [i, theirs.get(k) ?? -1])
+    .filter(([i, j]) => i >= 0 && j >= 0)
+}
+
+/**
+ * How b differs from a. shared is how many of the lines are in both at about the same time,
+ * wording how alike the whole texts are wherever they are cut, late how much later b usually
+ * is, stray how far a line of b can be from where that puts it, and lines how many of them
+ * those two were measured on.
+ */
+export function difference(a: RawLine[], b: RawLine[]) {
+  const [x, y] = [a, b].map((lines) => lines.map((l) => ({ ...l, k: key(l.text) })).filter((l) => l.k))
+  const near = pair(x, y),
+    // An upload for another cut of the song can be a long way off all the time.
+    pairs = near.length < (x.length + y.length) * 0.15 ? pairApart(x, y) : near,
+    gaps = pairs.map(([i, j]) => y[j].t - x[i].t),
+    late = median(gaps),
+    off = gaps.map((g) => Math.abs(g - late)).sort((m, n) => m - n)
+  return {
+    shared: (2 * near.length) / (x.length + y.length || 1),
+    wording: alike(x.map((l) => l.k).join(''), y.map((l) => l.k).join('')),
+    late,
+    stray: off[Math.floor(off.length * 0.9)] ?? 0,
+    lines: pairs.length,
+  }
+}
+
 // Word times that are only the line cut in equal pieces are a guess, not a time.
 export function realWords(lines: WordLine[]) {
   const minimumWords = 4

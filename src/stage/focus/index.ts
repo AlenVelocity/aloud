@@ -110,6 +110,9 @@ export function openStage(canvas: HTMLCanvasElement) {
     get resting() {
       return calm > 1.5 && manual === null
     },
+    close() {
+      gl.close()
+    },
     reopen() {
       gl = makeGL(canvas)
       lights.forEach((l) => (l.t = gl.cover(l.img)))

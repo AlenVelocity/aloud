@@ -22,7 +22,7 @@ export function prepareSong(song: Song, can: (id: RendererId) => boolean) {
   const displayed = displayLines()
 
   // A new script may require a font. While it loads, only show the title.
-  const fonts = speak(displayed?.lines ?? [], `${name} ${artist}`)
+  const { tongue, fonts } = speak(displayed?.lines ?? [], `${name} ${artist}`)
   let page: PageScore | null = null
   if (displayed?.lines.length && !fonts) {
     if (displayed.kind === 'timed')
@@ -31,5 +31,5 @@ export function prepareSong(song: Song, can: (id: RendererId) => boolean) {
   }
   const timed = page?.kind === 'timed' && page.lines.length > 0 ? page : null
   const record = score(timed ?? { ...identity, lines: [] })
-  return { fonts, page, record, shots: timed ? cast(record, can) : [] }
+  return { tongue, fonts, page, record, shots: timed ? cast(record, can) : [] }
 }

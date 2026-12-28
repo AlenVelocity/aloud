@@ -107,6 +107,8 @@ export function savedLyrics(value: unknown): value is Lyrics {
     !optionalNumber(value.timingVersion) ||
     !optionalText(value.lang) ||
     !optionalFlag(value.local) ||
+    !optionalFlag(value.unused) ||
+    !optionalText(value.picked) ||
     (value.source !== undefined && value.source !== 'apple') ||
     (value.sync !== undefined && value.sync !== 'word' && value.sync !== 'line') ||
     !optionalNumber(value.from) ||

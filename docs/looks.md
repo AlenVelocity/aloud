@@ -182,7 +182,7 @@ The signs cover a fermata and quarter, eighth, sixteenth and thirty-second rests
 
 A narrow stroke takes a deeper zoom than a wide stroke. Giving each sign equal time would change perceived speed. `pace()` accumulates the actual logarithmic depths for this window, then inverts one eased distance curve by binary search to assign each sign its time. `steady()` blends 17 nearby camera samples in a common coordinate system, averaging log scale and unwrapped angle to round turns. Song or size changes invalidate geometry. Direct seeking stays possible because the path can be evaluated at any instant.
 
-A second voice has solid letters inside three rings of their own ink, each fainter than the one before. The rings leave one after another, go a little too far and come back. As the camera goes on into a letter they close again. Stroking type that large costs more than the rest of the frame, so every word prints its rings once, ahead of its cue, and a frame only scales the prints. Prints that are not on screen are dropped once there are 24 million pixels of them.
+A second voice has solid letters inside three rings of their own ink, each fainter than the one before. The rings leave one after another, go a little too far and come back. As the camera goes on into a letter they close again. Stroking type that large costs more than the rest of the frame, so every word prints its rings once, ahead of its cue, and a frame only scales the prints. Prints that are not on screen are dropped once there are 24 million pixels of them, or twelve times as many as in the picture itself.
 
 ## Stretch
 

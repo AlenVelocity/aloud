@@ -31,9 +31,13 @@ export function isPageMessage(args: unknown[]): args is Message<PageMessages> {
     case 'sync':
       return finite(value) && Math.abs(value) <= maxSyncSeconds
     case 'nudge':
-      return hasKey(value) && finite(value.by)
+      return hasKey(value) && finite(value.by) && (value.id === undefined || typeof value.id === 'string')
     case 'palette':
       return hasKey(value) && validPalette(value.colors) && typeof value.reduced === 'boolean'
+    case 'versions':
+      return hasKey(value)
+    case 'version':
+      return hasKey(value) && typeof value.id === 'string'
     case 'lyricFile':
       return hasKey(value) && (value.reset === undefined || typeof value.reset === 'boolean')
     case 'player':

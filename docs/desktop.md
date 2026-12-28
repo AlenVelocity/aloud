@@ -38,8 +38,10 @@ The window uses sandboxing, context isolation, background throttling and no spel
 | To main | `do` | Allow toggle, next, back and open, or a bounded seek with key, target and request ID. |
 | To main | `look`, `visual`, `wild`, `romaji`, `nudge`, `sync`, `lighting` | Save preferences. A reading change can also produce new lyrics. |
 | To main | `player`, `auto` | Turn to the player with this ID, which has to be open. Go to a music app when it starts, or stay. |
+| To main | `versions`, `version` | Look for every version of the active key's lyrics, or keep one of them. |
 | To main | `lyricFile`, `palette`, `meter` | Import or undo for the active key, relay three background colours and motion preference, request Windows levels. |
 | To page | `hello`, `full`, `note` | Restore preferences and platform flags, mirror full screen, show transient feedback. |
+| To page | `versions` | The versions known so far, which one is in use, how each differs from it, and whether the search is still running or offline. |
 | To page | `song`, `lyrics`, `art` | Establish a recording, refresh the song payload, or update just its image URL. |
 | To page | `state`, `level`, `seekFailed` | Reconcile the clock, update the level envelopes, or roll back the latest matching seek. A Windows state also names the player and says what it allows. |
 | To page | `players` | Everything that is open on Windows, with icons, and the one to stay with. |
@@ -55,7 +57,7 @@ The [native protocol](../players/README.md) on stdin and stdout is separate. A `
 | `look`, `visual` | `auto`, `auto` | Global choices for recordings with words and without. The latter excludes the eight timed-word looks. |
 | `wild` | 10 | Integer 0–20, divided by 20 for the drawing code. |
 | `romaji` | `off` | Also `both` or `only`. The menu label depends on language. |
-| `shift`, `nudge` | 0, empty object | Windows playback correction, which the page calls `sync`, and a dictionary of per-recording lyric corrections. Zero removes a recording entry. |
+| `shift`, `nudge` | 0, empty object | Windows playback correction, which the page calls `sync`, and a dictionary of per-recording lyric corrections. The plain recording key belongs to Aloud's pick. Another version adds `:file` or `:lrclib:` and its number. Zero removes an entry, except for a file that would otherwise inherit an older plain one. |
 | `stay`, `last` | null, empty string | The player to stay with on Windows while auto-switch is off, and the last one a song came from. |
 | `lighting` | false | Optional SignalRGB sender. The sync row is hidden on Mac. The lighting row has no equivalent platform gate in the panel. |
 | `bounds`, `full`, `shortcut` | null, false, Ctrl+Alt+L | Window geometry, full-screen preference and system shortcut. |
@@ -162,6 +164,17 @@ The cover radius scales at 3.6% of its width, clamped to 9–24 px in the wide l
 On Windows the line under the title ends with the name of the player. [players.ts](../src/page/players.ts) opens a popover above the title with one row per player, a radio group like the looks. White is the player that is on. Under the rows is the auto-switch. The list follows the title when a song without words moves it to the middle. In a wide window a long artist sends the player's name to a line of its own. Beside the keys in the smallest window only its arrow is left. In an empty window the same list opens from a button under the invitation.
 
 A state says what its player allows. A key it has no use for is hidden after half a second, because some players take these away for a moment between two songs. A player that can't be moved leaves the dial as a display.
+
+### Every version at once
+
+[The versions view](../src/page/versions.ts) opens from the menu or with S. It holds up to nine tiles, and each one is a complete stage with its own song plan and its own instance of the current look. They all read the page's clock, so they play, pause and seek with the song. [One small function](../src/page/arrange.ts) picks the number of columns that makes the pictures largest, with a penalty for holes in the last row. If they would get narrower than 164 px, the sheet scrolls instead.
+
+A tile lays out the same picture as the window and draws it with fewer pixels: its device pixel ratio is its own width over the window's. The page can therefore shrink its running canvas onto the tile and swap the two without a visible change. [The flight](../src/page/flight.ts) is one transform and one clip path, and it can turn around halfway.
+
+- Trying a version hands the whole window to it. The `nudge` keys then move that version only. Nothing is stored until Use this, apart from such a correction.
+- The typeface tables are global, so every tile sets its own language before it measures or draws, and the page sets its own back afterwards.
+- Each tile keeps one look open and no spares. Chromium stops at 16 WebGL contexts, which is where the limit of nine comes from.
+- [The captions](../src/page/version-text.ts) compare a version with the one in use: another script, different wording, longer or shorter lines, seconds earlier or later, word times. At most two facts are given, and one that doesn't fit is left out whole.
 
 ### The timeline is a ruler
 

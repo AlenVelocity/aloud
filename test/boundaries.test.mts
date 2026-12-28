@@ -81,6 +81,10 @@ test('malformed page messages stop before reaching settings or the player', () =
   assert.equal(isPageMessage(['sync', 3]), true)
   assert.equal(isPageMessage(['palette', { key: 'A', colors: 'not a palette', reduced: false }]), false)
   assert.equal(isPageMessage(['do', { cmd: 'seek', key: 'A', at: 6, id: 4 }]), true)
+  assert.equal(isPageMessage(['version', { key: 'A' }]), false)
+  assert.equal(isPageMessage(['version', { key: 'A', id: 'lrclib:1' }]), true)
+  assert.equal(isPageMessage(['nudge', { key: 'A', by: 0.1, id: 4 }]), false)
+  assert.equal(isPageMessage(['nudge', { key: 'A', by: 0.1, id: 'file' }]), true)
 })
 test('Windows seek acknowledgement belongs to a playback, even when its song key recurs', () => {
   const song = { name: 'A', artist: 'Aloud', dur: 20, album: '', key: 'A' }
