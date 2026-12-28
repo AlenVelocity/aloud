@@ -20,7 +20,7 @@ The [picker](../src/stage/looks/index.ts) has **15 entries**. Auto chooses a seq
 
 ## One line on two timelines
 
-Follow [`put()` in the page](../src/page/app.ts) first. It applies the selected reading mode, waits for any missing typefaces, then separates timed leads and backing voices with [`voices()`](../src/shared/timing.ts). The page's variable **`score`** is the input to the scrolling stage. The function **`score()`** imported as `compose` makes a different object, **`record`**, for the other looks. This naming distinction explains why the same silence can produce three dots in one place and a sequence of musical rests in another.
+Follow [`put()` in the page](../src/page/app.ts) first. It applies the selected reading mode, waits for any missing typefaces, then separates timed leads and backing voices with [`voices()`](../src/shared/timing.ts). The page's variable **`score`** is the input to the scrolling stage. The function **`score()`** imported as `compose` makes a different object, **`record`**, for the other looks. This naming distinction explains why the same silence can produce three dots in one place and the song title in another.
 
 Consider this synthetic 20-second song after voice separation. The line at 12 seconds has only a line time.
 
@@ -43,7 +43,7 @@ const song = {
 | 0–3 s | The first line is already in the column. A three-second intro is too short for dots. | A title scene shows Studio and credits Test. |
 | 4.30 s | The fill has crossed half of the measured width of “east”. Its note can still lift the letters until 5 s. | Scene 1 is already a hook because the same text recurs later. The second word is 300 ms old. |
 | 5–6 s | “West” gets a right-aligned band. A gap marker starts at 5.5 s but the active answer suppresses its dots. | “West” points to scene 1. Adding the title shifted its original index of 0. |
-| 6–12 s | Three dots fill in turn until the next cue. | The first scene's singing ended at 5 s. Its screen time lasts until 6.55 s, then a title scene covers the break. Dive substitutes rests. |
+| 6–12 s | Three dots fill in turn until the next cue. | The first scene's singing ended at 5 s. Its screen time lasts until 6.55 s, then a title scene covers the break. Dive moves through the letters of the name. |
 | 12–20 s | The returning line lights as one unit. The script adds no trailing gap marker. | The same line ID returns with both `hook` and `repeat`. A final title scene begins at 15.55 s. |
 
 Here **`word.end`** controls a fill, **`word.release`** can describe a measured note ending, **`line.end`** describes the end of the line and **`scene.until`** hands the screen to the next scene. Changing one to fix a bug in another can move transitions or stretch a note incorrectly.
@@ -87,7 +87,7 @@ The row count starts with a square-root estimate from total width and available 
 | `rush` | Alternating row alignment outside hooks |
 | `fold` | End alignment with direction taken into account |
 
-A second voice is a caption: the same styles and the same capitals, at one even size and with 6 px more tracking, because every look draws something round its letters. It takes the condensed face when it is longer than 18 characters, and a second row once that makes it a good deal larger.
+A second voice is a caption: the same styles and the same capitals, at one even size and with 6 px more tracking. It takes the condensed face when it is longer than 18 characters, and a second row once that makes it a good deal larger.
 
 [`place()` in the kit](../src/stage/looks/kit.ts) fits the rows to the box, reserves room for a reading, then returns pixel positions, baselines, scales, onsets and font data. `letters()` uses grapheme segmentation, keeping joined or right-to-left pieces whole. `ink()` can draw an outline by stroking onto a separate canvas and erasing the face with `destination-out`. That leaves a clean outside edge even where the font's strokes overlap. A bounded sprite cache saves repeating that work.
 
@@ -172,17 +172,13 @@ For moving type, depth contains the factor `min(1, 1.9 / rows) × (0.004 + 0.018
 2. **Choose a passage.** A dive goes into a stroke, a roll adds a quarter-turn, a hole passes through a counter such as the middle of an O, and a pull reverses the nesting. A returning hook can pass through up to three copies of itself. A light/dark palette alternates while respecting the colour of the region the camera enters.
 3. **Find a real opening.** `chart()` draws a mask with its long edge at 640 px. A flood fill from the edges separates enclosed holes from exterior space. Summed-area tables let four array reads check whether a candidate rectangle lies entirely inside a region. The search tests the bounding box of the rotated footprint, uses seven binary-search steps for size and favours larger candidates. For fine notches it redraws a close-up of the chosen region and can shrink or replace the candidate. The centre of a letter's bounding box would often land on empty space.
 4. **Move about a fixed point.** A transform is `p ↦ a p + b` in complex coordinates. Multiplication by `a` rotates and scales. For the inverse of the nesting transform, the shared fixed point is `b / (1 − a)`. At progress `u`, the camera scales about this point by `exp(u log |a|)` and rotates by the corresponding fraction of the inverse turn. A 100× dive is 10× at halfway. Interpolating scale linearly would already be at 50.5× and spend most of the journey barely changing relative size.
-5. **Keep the word visible.** `kick` briefly enlarges a word, `tone` strengthens its ink, `seeds` grows it out of a small stroke and `stroke` pulls back from a magnified, clipped fragment. After a wait over 1.3 seconds or a musical rest, only kick and tone are eligible. The approaching words are already visible. The renderer draws nearby planes outside-in and prepares a future shot during quieter frames.
+5. **Keep the word visible.** `kick` briefly enlarges a word, `tone` strengthens its ink, `seeds` grows it out of a small stroke and `stroke` pulls back from a magnified, clipped fragment. After a wait over 1.3 seconds or a title, only kick and tone are eligible. The approaching words are already visible. The renderer draws nearby planes outside-in and prepares a future shot during quieter frames.
 
-### Why the rests move continuously
+### Through the title
 
-The [commit history](README.md) records several distinct fixes. [`fcb621e`](https://github.com/AlenVelocity/aloud/commit/fcb621e) kept the final letters in view. [`97a1c8f`](https://github.com/AlenVelocity/aloud/commit/97a1c8f) introduced a continuous fall through a long pause, [`1df5c5c`](https://github.com/AlenVelocity/aloud/commit/1df5c5c) made the next words visible after a wait, and [`c0a0c21`](https://github.com/AlenVelocity/aloud/commit/c0a0c21) replaced the earlier dots in this look with [Noto Music paths and measured stroke centres](../src/stage/looks/signs.ts). See the [font credits](../CREDITS.md). Lyrics retains its own three-dot treatment.
+Dive holds the song name in view, then glides into a stroke to find the next lyric. In a long instrumental it finds another copy of the title there first, roughly every six seconds. The opening title includes the credit. The last title stays in view through the end. The camera slows at each name, with an even stretch in the middle of each move. An early backing voice ends the break in time for its own cue.
 
-The signs cover a fermata and quarter, eighth, sixteenth and thirty-second rests. They count toward shorter rests before singing resumes and reverse toward a hold at the end. A title-only record instead cycles title and artist. The signs indicate a wait, with no claim to transcribe the song's musical metre.
-
-A narrow stroke takes a deeper zoom than a wide stroke. Giving each sign equal time would change perceived speed. `pace()` accumulates the actual logarithmic depths for this window, then inverts one eased distance curve by binary search to assign each sign its time. `steady()` blends 17 nearby camera samples in a common coordinate system, averaging log scale and unwrapped angle to round turns. Song or size changes invalidate geometry. Direct seeking stays possible because the path can be evaluated at any instant.
-
-A second voice has solid letters inside three rings of their own ink, each fainter than the one before. The rings leave one after another, go a little too far and come back. As the camera goes on into a letter they close again. Stroking type that large costs more than the rest of the frame, so every word prints its rings once, ahead of its cue, and a frame only scales the prints. Prints that are not on screen are dropped once there are 24 million pixels of them, or twelve times as many as in the picture itself.
+Backing voices use evenly sized letters with a faint copy just behind them. The copy recedes as the camera approaches so the next line has a clean ground. Timed words deepen in colour without changing size.
 
 ## Stretch
 
@@ -213,7 +209,7 @@ Each stop of the camera is a pose in the plane of one page. `move()` works out t
 
 During a break the letters show the sound. A rise in the bass, the middle or the treble drops a ring into the ink, which spreads from the middle of the last line sung. Low notes make wide, slow rings and high ones thin, quick ones. They are flat bands of another ink that reads on the same paper, and they stay inside the letters. They stop before the next voice comes in. Without a live signal the camera only climbs.
 
-The other singers write in the opposite way: ink spreads under a word of theirs, and the letters are the paper showing through. The ink runs a little too far, comes back and keeps spreading while a note is held. Its margin is about a third of the height of the letters, wide enough for neighbouring words to run together into one blot. As with Dive's rings, each blot is stroked once and then only scaled, except from very close by.
+Backing voices appear in a lighter wash of the page's ink. Each word darkens in place. An early reply keeps its spot above the lead, and a whole backing line keeps a little more space around it. As the camera enters a letter, the wash deepens to the solid ground of the next page.
 
 Colours come in three light and three dark inks, adjusted until each light one has a contrast of at least 5 with each dark one. Pages alternate between them, because paper and type swap at every fall. When two lines in a row have the same text, the first word stays on the screen and travels to its new place while the page falls away behind it.
 

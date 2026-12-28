@@ -24,8 +24,8 @@ import { place, ink, rand, clamp, smooth, mix, sorted, shine, sustain, sceneAt }
 // Nothing of a line can be seen until it is sung. When nobody sings the camera
 // climbs back out, through every line it fell into, to the name of the song
 // that all of it is inside of, and what is played spreads through the letters
-// from where the voice left off. The other singers write in the ink: it
-// spreads under a word of theirs, and the letters are the paper showing through.
+// from where the voice left off. A second voice soaks into the page in a
+// lighter wash of the same ink.
 //
 // plan() puts the lines on pages and says where the camera is when. sheet()
 // sets a page and seat() finds the letter it goes into. Both are fixed for a
@@ -35,7 +35,7 @@ export const context = '2d'
 interface Sheet {
   set: Layout
   reply: Layout | null
-  /** Everything on the page, with the ink around it. */
+  /** Everything on the page, including replies and readings. */
   whole: Box
   enter: number
   dir: number
@@ -55,12 +55,12 @@ interface Colours {
   /** What a sound looks like in its letters: an ink that reads on the same paper. */
   ring: number
 }
-/** A word as it is right now: how it hangs, and how far its ink has spread. */
+/** A word as it is right now: how it hangs and how dark its ink is. */
 interface Mark {
   p: Piece
   hang: Hang[]
   colour: number
-  spread: number
+  alpha: number
 }
 /** One ring in the ink: how far out it is, and how wide. */
 interface Ring {
@@ -162,39 +162,6 @@ function hang(g: CanvasContext, m: Hang, { x, y, w, top }: Piece) {
   g.translate(-px, -py)
   if (m.alpha != null) g.globalAlpha *= clamp(m.alpha)
 }
-/** The ink around a word of the other singers. */
-function pool(g: CanvasContext, p: Piece, width: number) {
-  g.save()
-  g.translate(p.x, p.y)
-  g.scale(p.sx, p.sy)
-  g.font = p.font
-  g.letterSpacing = p.tracking + 'px'
-  g.lineJoin = 'round'
-  const by = width / Math.sqrt(p.sx * p.sy)
-  g.lineWidth = 2 * by
-  g.strokeText(p.text, p.left, 0)
-  // A line this wide leaves holes around dots and accents. Narrower ones to all sides of it close them.
-  g.lineWidth = 1.4 * by
-  for (const [x, y] of [
-    [-1, 0],
-    [1, 0],
-    [0, -1],
-    [0, 1],
-  ])
-    g.strokeText(p.text, p.left + x * 0.3 * by, y * 0.3 * by)
-  g.restore()
-  // No daylight between the letters, or over a comma.
-  g.beginPath()
-  g.roundRect(p.x, p.y - p.top * 0.85, p.w, p.top * 0.85 + width * 0.6, p.top / 2)
-  g.fill()
-}
-// Stroking type this large takes longer than the rest of the frame, so a pool is
-// drawn once and stretched from then on. Only from close by does it need its own edge.
-const closeUp = 1.6,
-  // How many pixels of them to keep, and how many times the picture itself. A small picture is one of several.
-  mostPixels = 24e6,
-  mostSheets = 12
-
 // What is played drops into the ink and spreads as rings. Low notes make wide, slow
 // ones and high notes thin, quick ones, so a kick and a cymbal together come apart.
 const BANDS = [
@@ -232,27 +199,15 @@ export function open(canvas: {
     poses = new Map<Stop, Transform>(),
     moves = new Map<Stop, Transform>(),
     carries = new Map<Page, [from: Transform, to: Transform]>(),
-    pools = new Map<Piece, OffscreenCanvas>(),
     low = BANDS.map(() => 1)
   let drops: { t: number; band: number; loud: number }[] = []
 
   function forget() {
-    for (const kept of [sheets, seats, colours, poses, moves, carries, pools]) kept.clear()
+    for (const kept of [sheets, seats, colours, poses, moves, carries]) kept.clear()
     charted = null
   }
 
   // ---- The pages.
-  // Wide enough to run together into one blot, or it would only be an outline.
-  const spread = (p: Piece) => Math.min(p.top * 0.32, H * 0.045)
-  const wetFace = (p: Piece) => grown(faceOf(p), spread(p))
-  /** Lines set in a pool, with how they are read moved down until it is clear of the ink. */
-  function inPool(l: Layout): Layout {
-    if (!l.reading.length) return l
-    const ink = around(l.pieces.map(wetFace)),
-      text = around(l.reading.map(faceOf)),
-      down = Math.max(0, ink.y + ink.h + text.h * 0.35 - text.y)
-    return { ...l, reading: l.reading.map((q) => ({ ...q, y: q.y + down })) }
-  }
   function sheet(p: Page): Sheet {
     const had = sheets.get(p)
     if (had) return had
@@ -263,32 +218,31 @@ export function open(canvas: {
       style = plain ? 'orbit' : ['press', 'orbit', 'rush', 'press'][Math.floor(r(5) * 4)],
       align = plain ? 0.5 : Math.floor(r(6) * 3) / 2,
       margin = H * 0.045
-    let area = s.aside ? grown(room, -margin) : room,
+    let area = room,
       reply: Layout | null = null
     if (p.reply) {
       const share = H > W ? 0.22 : p.reply.romaji || p.reply.text.length > 24 ? 0.42 : 0.29,
         h = area.h * share
       const strip = { ...area, h, y: p.above ? area.y : area.y + area.h - h }
-      reply = inPool(place(c, p.reply, grown(strip, -margin), { voice: 2, style, align: 0.5 }))
+      reply = place(c, p.reply, grown(strip, -margin), { voice: 2, style, align: 0.5, stretch: 0.85 })
       area = { ...area, h: area.h * (0.95 - share), y: p.above ? area.y + area.h * (share + 0.05) : area.y }
     }
-    let set = place(c, s, area, { style, align })
+    let set = place(c, s, area, { style, align, voice: s.aside ? 2 : 1 })
     // The other singers may not look louder than the lead. If a row of it is smaller than they are, it is set
     // in more even ones, as long as it fills its place as well.
     const least = (l: Layout) => Math.min(...l.pieces.map((q) => q.top))
-    if (reply && least(set) < least(reply))
+    if (reply && !s.aside && least(set) < least(reply))
       for (const style of ['press', 'orbit', 'rush']) {
         const other = place(c, s, area, { style, align })
         if (least(other) > least(set) && other.h > 0.8 * set.h) set = other
       }
-    if (s.aside) set = inPool(set)
     const made: Sheet = {
       set,
       reply,
       whole: around([
-        ...set.pieces.map(s.aside ? wetFace : faceOf),
+        ...set.pieces.map(faceOf),
         ...set.reading.map(faceOf),
-        ...(reply ? [...reply.pieces.map(wetFace), ...reply.reading.map(faceOf)] : []),
+        ...(reply ? [...reply.pieces.map(faceOf), ...reply.reading.map(faceOf)] : []),
       ]),
       enter: Math.floor(rand(seed, 7) * ENTER.length),
       dir: rand(seed, 8) < 0.5 ? 1 : -1,
@@ -360,7 +314,7 @@ export function open(canvas: {
       ground = o ? inkOf(o, o.line.title ? seat(p).host : null) : pick(r(1) < 0.5 ? LIGHT : DARK, 2),
       other = LIGHT.includes(ground) ? DARK : LIGHT
     // What was around that letter goes out of sight, so another ink takes over.
-    const type = pick(other, 3, o ? (o.line.aside ? colour(o).type : colour(o).ground) : undefined)
+    const type = pick(other, 3, o ? colour(o).ground : undefined)
     const second = p.line.title ? pick(other, 4, type) : type,
       left = other.filter((v) => v !== type && v !== second)
     // The one that shows up best against the letters.
@@ -371,8 +325,8 @@ export function open(canvas: {
     return made
   }
   function inkOf(p: Page, q: Partial<LeadPiece> | null) {
-    const { ground, type, second } = colour(p)
-    return p.line.aside ? ground : (q?.row ?? 0) % 2 ? second : type
+    const { type, second } = colour(p)
+    return (q?.row ?? 0) % 2 ? second : type
   }
 
   // ---- The camera: a row of poses, each in the plane of some page.
@@ -380,6 +334,7 @@ export function open(canvas: {
     const { tilt } = sheet(p),
       co = Math.abs(Math.cos(tilt)),
       si = Math.abs(Math.sin(tilt))
+    if (p.line.aside) fill *= 0.76
     const z = Math.min(fill * Math.min(room.w / (r.w * co + r.h * si), room.h / (r.w * si + r.h * co)), 3.4)
     const a = [z * Math.cos(tilt), z * Math.sin(tilt)],
       m = times(a, [r.x + r.w / 2, r.y + r.h / 2])
@@ -391,14 +346,11 @@ export function open(canvas: {
     const { set, reply, whole } = sheet(s.page),
       { sung } = s,
       isUp = (q: LeadPiece) => upAt(s.page, q.onset) < sung!
-    const words =
-      sung == null
-        ? []
-        : [
-            ...set.pieces.filter(isUp).map(s.page.line.aside ? wetFace : faceOf),
-            ...(reply?.pieces ?? []).filter(isUp).map(wetFace),
-          ]
-    const made = frame(s.page, words.length ? around(words) : whole, s.fill)
+    // An early answer has its place on the page already. Zooming all the
+    // way into that little strip would make it louder than the lead.
+    const lead = sung == null || s.page.line.aside ? [] : set.pieces.filter(isUp)
+    const words = lead.length ? [...lead, ...(reply?.pieces.filter(isUp) ?? [])] : []
+    const made = frame(s.page, words.length ? around(words.map(faceOf)) : whole, s.fill)
     poses.set(s, made)
     return made
   }
@@ -440,7 +392,8 @@ export function open(canvas: {
   /** With reduced motion each line is simply there, and so is the name between them. */
   function settled(t: number) {
     const s = sceneAt(record!.scenes, t),
-      p = pages.find((p) => p.line === s) ?? pages[0]
+      early = pages.find((p) => p.above && t >= p.cue && t < p.line.t),
+      p = early ?? pages.find((p) => p.line === s) ?? pages[0]
     return { m: frame(p, sheet(p).whole, 1), p }
   }
 
@@ -541,63 +494,35 @@ export function open(canvas: {
     lay()
   }
 
-  /** The pool of one word, drawn the first time it is asked for. */
-  function print(p: Piece, tone: number) {
-    let made = pools.get(p)
-    if (!made) {
-      const full = spread(p),
-        pad = Math.ceil(full) + 2
-      made = new OffscreenCanvas(Math.ceil(p.w) + 2 * pad, Math.ceil(p.h) + 2 * pad)
-      const o = made.getContext('2d')!
-      o.strokeStyle = o.fillStyle = palette[tone]
-      o.translate(pad - p.x, pad - p.y + p.top)
-      pool(o, p, full)
-      let left = Math.min(mostPixels, W * H * mostSheets)
-      for (const [q, c] of [...pools].reverse()) if ((left -= c.width * c.height) < 0) pools.delete(q)
-    } else pools.delete(p)
-    // The last ones used stay the longest.
-    pools.set(p, made)
-    return made
-  }
-  /** The ink of a word of the other singers, spread this far. zoom is how close one is to it. */
-  function wet(g: CanvasContext, p: Piece, tone: number, width: number, zoom: number) {
-    if (zoom > closeUp) return pool(g, p, width)
-    const made = print(p, tone),
-      { width: w, height: h } = made,
-      more = width - spread(p)
-    g.drawImage(
-      made,
-      p.x + p.w / 2 - w / 2 - more,
-      p.y - p.top + p.h / 2 - h / 2 - more,
-      w + 2 * more,
-      h + 2 * more,
-    )
-  }
-
   /** The words of a page that are there at t, and how. */
   function marks(p: Page, m: Transform, t: number, f: LookFrame) {
     const { line: s, reply } = p,
       { set, reply: answer, enter, dir } = sheet(p),
-      { ground } = colour(p),
+      { type } = colour(p),
       timed = !!s.words?.length && !s.title,
       amp = mix(0.35, 1.25, f.wild),
       last = set.pieces.at(-1)?.row ?? 0,
-      lead: Mark[] = [],
-      others: Mark[] = [],
+      list: Mark[] = [],
       margin = 0.04 * W
     const over =
       f.still || t > 1 + Math.max(p.cue + 0.4, s.words?.at(-1)?.t ?? 0, reply?.words?.at(-1)?.t ?? 0)
-    const run = (p: LeadPiece, k: number, since: number) => {
-      const hold = f.still ? 0 : sustain(p.word, t)
-      // It runs a little too far, and keeps running for as long as a note is held.
-      const far = over
-        ? 1
-        : settle(k) * (1 + 0.6 * Math.exp(-7 * Math.max(0, since)) * Math.cos(9 * Math.max(0, since)))
-      return spread(p) * (far + 0.4 * hold)
+    // The ink comes up through the paper without changing the letter's
+    // size. As we enter a stroke it becomes the next page's solid ground.
+    const wash = (q: LeadPiece) => {
+      const since = t - upAt(p, q.onset)
+      const wet = over ? 1 : smooth((since + 0.1) / 0.16)
+      if (!wet || !seen(m, grown(faceOf(q), margin))) return
+      const strength = mix(0.82, 1, smooth(sizeOf(m) - 1))
+      list.push({ p: q, hang: [], colour: type, alpha: wet * strength })
     }
+    for (const q of answer?.pieces ?? []) wash(q)
     let before = s.t
     for (const q of set.pieces) {
       if (hand && !q.i && (p === hand || p === hand.parent)) continue
+      if (s.aside) {
+        wash(q)
+        continue
+      }
       const onset = upAt(p, q.onset)
       let k = 9,
         since = 9
@@ -615,7 +540,7 @@ export function open(canvas: {
         if (k < 0) continue
       }
       if (!seen(m, grown(faceOf(q), margin))) continue
-      const mark: Mark = { p: q, hang: [], colour: inkOf(p, q), spread: s.aside ? run(q, k, since) : 0 }
+      const mark: Mark = { p: q, hang: [], colour: inkOf(p, q), alpha: 1 }
       if (k < 1 || since < 0.9) {
         const h = ENTER[enter]({
           k,
@@ -643,45 +568,29 @@ export function open(canvas: {
           ay: free ? 1 : 0.5,
         })
       }
-      lead.push(mark)
+      list.push(mark)
     }
-    for (const q of answer?.pieces ?? []) {
-      const since = t - upAt(p, q.onset),
-        k = over ? 1 : (since + 0.08) / 0.12
-      if (k <= 0 || !seen(m, grown(faceOf(q), margin))) continue
-      const z = mix(0.4, 1, settle(k)) + (over ? 0 : 0.1 * amp * knock(since))
-      others.push({ p: q, hang: z === 1 ? [] : [{ sx: z, sy: z }], colour: ground, spread: run(q, k, since) })
-    }
-    return { lead, others, over }
+    return { list, over }
   }
   function words(p: Page, m: Transform, t: number, f: LookFrame) {
-    const { lead, others, over } = marks(p, m, t, f),
+    const { list, over } = marks(p, m, t, f),
       { set, reply } = sheet(p),
-      { type } = colour(p)
-    const each = (g: CanvasContext, list: Mark[], paint: (m: Mark) => void) => {
-      for (const mark of list) {
-        g.save()
-        for (const h of mark.hang) hang(g, h, mark.p)
-        paint(mark)
-        g.restore()
-      }
-    }
-    const written = [...others, ...(p.line.aside ? lead : [])],
+      { type } = colour(p),
       // Only in the letters one is looking at. The paper stays quiet.
       size = (set.w * sizeOf(m)) / W,
       near = ringing ? smooth((size - 0.15) / 0.15) * smooth((2.8 - size) / 1.2) : 0,
       rings = near ? ringing : null,
       g = rings ? layer : c
     if (rings) clean()
-    // First everything that is ink.
     use(g, m)
-    g.strokeStyle = g.fillStyle = palette[type]
-    each(g, written, ({ p, spread }) => wet(g, p, type, spread, sizeOf(m)))
-    if (!p.line.aside)
-      each(g, lead, ({ p, colour }) => {
-        g.fillStyle = palette[colour]
-        ink(g, p)
-      })
+    for (const mark of list) {
+      g.save()
+      g.globalAlpha *= mark.alpha
+      for (const h of mark.hang) hang(g, h, mark.p)
+      g.fillStyle = palette[mark.colour]
+      ink(g, mark.p)
+      g.restore()
+    }
     g.fillStyle = palette[type]
     const small = [
       { list: set.reading, from: p.cue - 0.1 },
@@ -707,13 +616,6 @@ export function open(canvas: {
       }
       lay()
     }
-    // Then the letters the ink left open.
-    if (!written.length) return
-    use(c, m)
-    each(c, written, ({ p, colour }) => {
-      c.fillStyle = palette[colour]
-      ink(c, p)
-    })
   }
   /** A page, and through its letters the ones that are in them. */
   function inside(p: Page, m: Transform, t: number, f: LookFrame, depth: number) {
@@ -741,7 +643,6 @@ export function open(canvas: {
         swatch = tones(f.ink)
         palette = swatch.map(css)
         colours.clear()
-        pools.clear()
       }
       c.setTransform(1, 0, 0, 1, 0, 0)
       c.globalAlpha = 1
@@ -786,16 +687,11 @@ export function open(canvas: {
     },
   }
 
-  /** One thing a frame before it is needed: letters for the lines to come and for the way back out, then pools. */
+  /** Prepare a page per frame for the lines to come and for the way back out. */
   function ahead(p: Page, t: number) {
     const soon = pages.filter((q) => q.parent && q.cue > t - 1 && q.cue < t + 6)
     let next = soon.find((q) => !seats.has(q))
     for (let q: Page | null = p; !next && q?.parent; q = q.parent) if (!seats.has(q)) next = q
-    if (next) return void seat(next)
-    for (const q of soon.slice(0, 2)) {
-      const { set, reply } = sheet(q),
-        dry = [...(q.line.aside ? set.pieces : []), ...(reply?.pieces ?? [])].find((x) => !pools.has(x))
-      if (dry) return void print(dry, colour(q).type)
-    }
+    if (next) seat(next)
   }
 }

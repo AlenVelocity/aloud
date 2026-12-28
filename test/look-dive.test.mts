@@ -4,7 +4,6 @@ import demo from '../tools/looks/demo.json' with { type: 'json' }
 import { voices } from '../src/shared/timing.js'
 import { score } from '../src/stage/kinetic/score.js'
 import { plan, spiral, fall, unfall } from '../src/stage/looks/dive.js'
-import { SIGNS } from '../src/stage/looks/signs.js'
 
 const { song, r } = demo
 const recordFor = (name: string) => score({ ...song, key: name, name, ...voices(r, song.dur) })
@@ -43,7 +42,8 @@ test('every song is one readable chain that lands on its cues', () => {
         first = way.copies[0]
       if (way.pull) assert.equal(next.type, s.ground)
       else assert.equal(first?.ground ?? next.ground, way.region === 'ink' ? s.type : s.ground)
-      if (way.kind === s.way?.kind) assert.ok(way.kind === 'echo' || !/[a-z]/i.test(s.line.text), way.kind)
+      if (way.kind === s.way?.kind)
+        assert.ok(way.kind === 'echo' || way.kind === 'title' || !/[a-z]/i.test(s.line.text), way.kind)
     })
   }
 })
@@ -62,36 +62,37 @@ const at = (...times: [number, number][]) =>
 const cut = (dur: number, lines: ReturnType<typeof at>) =>
   plan(score({ key: 'pause', name: 'Soundcheck', artist: 'Aloud', dur, vocals: [], lines }))
 
-test('the name comes once, and a silence is set in the signs for one', () => {
+test('Dive holds the title in breaks and goes through its letters to the next line', () => {
   const shots = cut(120, at([20, 23], [30, 33], [63, 66], [68, 71], [100, 103]))
-  assert.equal(shots.filter((s) => s.title).length, 1)
-  assert.equal(
-    shots.findIndex((s) => s.title),
-    1,
-    'at the start',
-  )
-  const between = (a: number, b: number) =>
-    shots.filter((s) => s.sign != null && s.cue >= a && s.cue < b).map((s) => s.sign)
-  // 0 is the hold and 4 the shortest rest, so a higher number is less time to wait.
-  assert.deepEqual(between(0, 20), [0, 1, 2, 3, 4], 'an intro counts down to the first line')
-  assert.deepEqual(between(23, 30), [1, 2], 'a short one needs no hold')
-  assert.deepEqual(between(33, 63), [0, 0, 1, 1, 2, 3, 3, 4], 'a long one takes its time')
-  assert.deepEqual(between(66, 68), [])
-  assert.deepEqual(between(103, 120), [1, 0], 'a song ends on the hold')
-  const hold = shots.at(-2)
-  assert.ok(hold)
-  assert.ok(shots.at(-1)!.blank && shots.at(-1)!.cue > 120 && hold.cue === 115 && hold.go > hold.cue)
-  shots.forEach((s, i) => {
-    if (s.sign == null) return
-    assert.equal(shots[i + 1].ground, s.type)
-    assert.ok(!s.way.pull && !shots[i + 1].way.pull)
-  })
+  const titles = shots.filter((s) => s.title)
+  assert.deepEqual([...new Set(titles.map((s) => s.scene.t))], [0, 23.55, 33.55, 71.55, 103.55])
+  assert.ok(titles[0].line.romaji)
+  assert.ok(titles.slice(1).every((s) => !s.line.romaji))
+  for (const s of titles) {
+    assert.equal(s.line.text, 'Soundcheck')
+    const next = shots[s.i + 1]
+    if (!next) continue
+    assert.equal(next.ground, s.type)
+    assert.ok(!next.way.pull && s.go > s.cue + 1)
+    assert.equal(s.land, next.cue)
+  }
+  assert.equal(shots.at(-1)!.line.text, 'Soundcheck')
 })
 
-test('the widest spots of a sign are inside it', () => {
-  for (const { w, h, spots } of SIGNS)
-    for (const [x, y, r] of spots)
-      assert.ok(x - r >= -1 && y - r >= -1 && x + r <= w + 1 && y + r <= h + 1 && r > 30, [x, y, r].join())
+test('Dive leaves the title in time for a voice that comes in before the lead', () => {
+  const shots = plan(
+    score({
+      name: 'Soundcheck',
+      dur: 23,
+      lines: at([1, 4], [20, 22]),
+      vocals: [{ of: 1, kind: 'before', t: 17, end: 20, text: 'ready' }],
+    }),
+  )
+  const early = shots.find((s) => s.reply)!
+  const title = shots[early.i - 1]
+  assert.ok(title.title && title.go > title.cue)
+  assert.equal(title.land, 17)
+  assert.equal(early.live, 'tone')
 })
 
 test('after a wait the next words are already in sight', () => {
@@ -121,7 +122,7 @@ test('after a wait the next words are already in sight', () => {
       }),
     )
     shots.forEach((s, i) => {
-      if ((i > 1 && s.cue - shots[i - 1].end > 1.3) || shots[i - 1]?.sign != null)
+      if ((i > 1 && s.cue - shots[i - 1].end > 1.3) || shots[i - 1]?.title)
         assert.ok(['kick', 'tone'].includes(s.live))
       seen.add(s.live)
     })
@@ -130,9 +131,14 @@ test('after a wait the next words are already in sight', () => {
 })
 
 test('a short intro is only the name, and a song without words keeps falling through it', () => {
-  assert.ok(!cut(20, at([8, 11], [12, 19])).some((s) => s.sign != null))
+  assert.deepEqual(
+    cut(20, at([8, 11], [12, 19]))
+      .filter((s) => s.title)
+      .map((s) => s.line.text),
+    ['Soundcheck'],
+  )
   const silent = cut(60, [])
-  assert.ok(silent.length > 8 && silent.slice(1).every((s) => s.title))
+  assert.ok(silent.length > 8 && silent.slice(1).every((s) => s.title && s.line.text === 'Soundcheck'))
 })
 
 test('one fall gets faster and then slower, and unfall is the way back', () => {

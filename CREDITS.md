@@ -7,7 +7,6 @@ Aloud ships these typefaces under the [SIL Open Font License 1.1](fonts/OFL.txt)
 - [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) and Sofia Sans Extra Condensed, The Sofia Sans Project Authors (2019). Cyrillic and Greek.
 - [Noto Sans JP](https://github.com/google/fonts/tree/main/ofl/notosansjp), [KR](https://github.com/google/fonts/tree/main/ofl/notosanskr) and [SC](https://github.com/google/fonts/tree/main/ofl/notosanssc), Adobe (2014–2021). Japanese, Korean and Chinese.
 - [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic), [Arabic](https://github.com/notofonts/arabic), [Devanagari](https://github.com/notofonts/devanagari) and [Thai](https://github.com/notofonts/thai) (2022) and [Hebrew](https://github.com/notofonts/hebrew) (2024), The Noto Project Authors.
-- [Noto Music](https://github.com/notofonts/music), The Noto Project Authors (2022). Only the outlines of five signs, in `src/stage/looks/signs.js`.
 
 `tools/fonts.py` cut all but the Latin ones down to one weight and the letters Aloud needs.
 

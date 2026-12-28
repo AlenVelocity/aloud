@@ -17,7 +17,7 @@ A look is one way of putting a song on the whole screen. Each renderer owns its 
       vocals: [{ t, end, text, romaji, words, kind, of, singer }],
     }
 
-`scenes` cover the whole song, in order, with no gaps: one is on screen from `t` to `until`. The voice stops at `end`. `title` is the song's own name, shown in intros and long breaks. A look may do something else there: Dive says the name once and then falls through the signs that sheet music has for a silence. `hook` is a line that comes back later in the song, `repeat` is one that has been sung before, and both have the same `id` each time. `words` is `[{ text, t, end, release }]` and is only there when real word times are known. `release` is only there when the end of the note was measured. `singer` is `0`, `1`… or `'all'`.
+`scenes` cover the whole song, in order, with no gaps: one is on screen from `t` to `until`. The voice stops at `end`. `title` is the song's own name, shown in intros and long breaks. Dive nests the title inside its own letters during longer breaks. `hook` is a line that comes back later in the song, `repeat` is one that has been sung before, and both have the same `id` each time. `words` is `[{ text, t, end, release }]` and is only there when real word times are known. `release` is only there when the end of the note was measured. `singer` is `0`, `1`… or `'all'`.
 
 `cover(image)` is optional. It gives the album cover as a square image, or `null`, before or after `song`. Copy what you need from it.
 
@@ -42,7 +42,7 @@ A look is one way of putting a song on the whole screen. Each renderer owns its 
 1. The picture follows from `t`. People seek, and the same second has to look the same. Use `kit.rand(seed, n)`, never `Math.random()`. A look that needs its own last frame has to clear on `cut` and look right within half a second.
 2. A line can be read the moment it is sung. Bring things in before the cue, in the gap, never after it. A word must be legible 60 ms after its `t`. The last line must not stay in the way.
 3. Only real word times drive a word. A line without `words` arrives together.
-4. The second voice is made of something else than the lead, and each look has its own something: an outline in Paper, loose grains in Dust, another metal in Liquid. It has the capitals and the typeface of the lead (`place()` with `voice: 2` and the `style` of its line) and it pops on every word. That is how Aloud shows brackets, so the brackets themselves are gone. `under` shares the screen with the lead, `answer` rings out from behind it once it is done, `before` leads into it.
+4. The second voice is made of something else than the lead, and each look has its own something: an outline in Paper, loose grains in Dust, another metal in Liquid. It has the capitals and the typeface of the lead (`place()` with `voice: 2` and the `style` of its line) and each look follows the word times in its own way. Dive gives replies a faint echo and Inkwell uses a lighter wash of ink. That is how Aloud shows brackets, so the brackets themselves are gone. `under` shares the screen with the lead, `answer` rings out from behind it once it is done, `before` leads into it.
 5. Always legible: strong contrast between the letters and what is behind them, nothing drawn across the words being sung, no letters clipped or overlapping.
 6. No more than three full-screen flashes a second.
 7. 60 frames a second at 2560 x 1440 on a laptop.
