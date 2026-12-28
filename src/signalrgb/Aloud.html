@@ -1,22 +1,41 @@
 <head>
   <title>Aloud</title>
-  <meta description="Album colours, moving phrases and a second wave for backing vocals. Turn on SignalRGB in Aloud." />
+  <meta description="Album colours that move with the words. If your fans all show the same thing, choose Matching fans. Turn on SignalRGB in Aloud." />
   <meta publisher="Aloud" />
-  <meta property="prismLighting" label="Prism lighting" type="boolean" default="0" />
   <meta property="level" label="Brightness" type="number" min="1" max="100" default="65" />
+  <meta property="depth" label="Colour depth" type="number" min="0" max="100" default="60" />
+  <meta property="prismLighting" label="Prism lighting" type="boolean" default="0" />
+  <meta property="fans" label="Matching fans" type="combobox" values="Off,One ring,Two rings" default="Off" />
+  <meta property="fanX" label="Fan centre, across" type="number" min="0" max="320" default="212" />
+  <meta property="fanY" label="Fan centre, down" type="number" min="0" max="200" default="114" />
+  <meta property="fanSize" label="Fan size" type="number" min="10" max="200" default="62" />
 </head>
 <body style="margin:0;padding:0">
   <canvas id="room" width="320" height="200"></canvas>
 </body>
 <script>
 "use strict";
-const frameIntervalMs = 40, lostSignalMs = 1600, fadeOutMs = 480, colourResponseMs = 155, motionResponseMs = 150;
+const frameIntervalMs = 15, lostSignalMs = 1600, fadeInMs = 155, fadeOutMs = 480, motionResponseMs = 150, kickFadeMs = 170, restlessMs = 6000;
+// Limit loudness accents to three per second.
+const kickGapMs = 340;
+const width = 64, height = 40;
 var canvas = document.getElementById('room');
 var ctx = canvas.getContext('2d');
-var seen = 0, last = 0, style = 0;
-var current = [], target = [];
-for (var i = 0; i < 13; i++)
-    current[i] = target[i] = 0;
+var tile = document.createElement('canvas');
+tile.width = width;
+tile.height = height;
+var tileCtx = tile.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+var image = tileCtx.createImageData(width, height);
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const smooth = (x) => ((x = clamp(x)), x * x * (3 - 2 * x));
+const wrap = (x) => x - Math.floor(x);
+const bell = (x, sharp) => Math.exp(-sharp * x * x);
+const setting = (x, fallback) => (x === '' || !isFinite(Number(x)) ? fallback : Number(x));
+// ---- what Aloud sends
+var seen = 0, last = 0, style = 0, quiet = 0;
+var paper = '', home = 0, line = 0, lineAt = -1e6, cutAt = -1e6;
+var cue = [0, 0, 0, 0.5], target = [0, 0, 0, 0.5];
 function onCanvasApiEvent(data) {
     if (!data || data.sender !== 'Aloud')
         return;
@@ -27,187 +46,261 @@ function onCanvasApiEvent(data) {
     }
     if (!/^[a-f0-9]{26}[0-3]$/i.test(event))
         return;
-    for (var i = 0; i < 13; i++)
-        target[i] = parseInt(event.slice(2 * i, 2 * i + 2), 16);
+    var now = Date.now();
+    if (event.slice(0, 18) !== paper) {
+        paper = event.slice(0, 18);
+        // The three colours come in turns, so where one falls among them stays the same all song.
+        var first = paper.slice(0, 6);
+        home = [first, paper.slice(6, 12), paper.slice(12)].sort().indexOf(first);
+        cutAt = now;
+        was = inks;
+        inks = [];
+    }
+    var onset = parseInt(event.slice(18, 20), 16) / 255;
+    if (onset > 0.24 && target[0] <= 0.24) {
+        line++;
+        lineAt = now;
+    }
+    for (var i = 0; i < 4; i++)
+        target[i] = parseInt(event.slice(18 + 2 * i, 20 + 2 * i), 16) / 255;
+    // Reduced motion sends this one value and nothing else. A moving song only passes through it.
+    quiet = event.slice(18, 26) === '00000080' ? quiet + 1 : 0;
     style = Number(event[26]);
-    seen = Date.now();
+    seen = now;
 }
-// One field across the device layout. A phrase sends a front from the left,
-// a hold opens the centre, and a backing voice sends a counter-wave.
-var renderField;
-function makeField() {
-    var surface = document.createElement('canvas');
-    surface.width = 320;
-    surface.height = 200;
-    const context = surface.getContext('webgl', { alpha: false, antialias: false });
-    if (!context)
-        return null;
-    const gl = context;
-    var program = gl.createProgram();
-    function attach(kind, code) {
-        var shader = gl.createShader(kind);
-        gl.shaderSource(shader, code);
-        gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
-            throw new Error(gl.getShaderInfoLog(shader) ?? 'Shader failed');
-        gl.attachShader(program, shader);
-        gl.deleteShader(shader);
-    }
-    attach(gl.VERTEX_SHADER, 'attribute vec2 pos; void main(){gl_Position=vec4(pos,0.,1.);}');
-    attach(gl.FRAGMENT_SHADER, `
-    precision mediump float;
-    uniform vec3 base, flare, answer;
-    uniform vec4 cue;
-    uniform float direction;
-    void main(){
-      vec2 p=gl_FragCoord.xy/vec2(320.,200.);
-      if(direction>1.5) p=p.yx;
-      if(mod(direction,2.)>.5) p.x=1.-p.x;
-      float hit=cue.x, hold=cue.y, reply=cue.z, phase=cue.w;
-      vec2 q=p-.5;
-      float radius=length(q);
-      float arm=sin(8.*radius-phase*9.+q.y*4.);
-      float x=p.x+.14*arm+.09*cos(6.*p.y+phase*6.);
-      float flow=sin(5.*x-phase*9.);
-      float beam=exp(-15.*pow(abs(x-phase),2.));
-      float wave=exp(-18.*pow(abs(x-(1.-hit)),2.))*smoothstep(0.,.22,hit);
-      float back=exp(-22.*pow(abs(p.x+phase-1.-.14*arm),2.))*reply;
-      float ring=.5+.5*cos(radius*17.-phase*13.-hold*5.);
-      vec3 rgb=base*(.37+.17*flow+.64*beam);
-      rgb=mix(rgb,flare,.68*wave);
-      rgb+=flare*(.38*hold*ring+.15*beam);
-      rgb=mix(rgb,answer*1.35,.9*back);
-      gl_FragColor=vec4(rgb,1.);
-    }`);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS))
-        return null;
-    gl.useProgram(program);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    var pos = gl.getAttribLocation(program, 'pos');
-    gl.enableVertexAttribArray(pos);
-    gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
-    var names = ['base', 'flare', 'answer', 'cue', 'direction'];
-    var u = names.map(function (name) {
-        return gl.getUniformLocation(program, name);
+var inks = [], was = [], mixed = '';
+// A screen bends its values and an LED doesn't, so a coral sent as it is lights up as pale peach.
+// This undoes the bend, takes out some of the grey, and holds back the green that LED strips overdo
+// (255, 176, 240 is FastLED's figure for a typical strip).
+function solid(hex, drain) {
+    var c = [0, 2, 4].map(function (i) {
+        var v = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
     });
-    return function (brightness, hit, hold, reply, phase) {
-        if (gl.isContextLost())
-            return false;
-        var scale = brightness / 255;
-        for (var j = 0; j < 3; j++) {
-            var i = j * 3;
-            gl.uniform3f(u[j], current[i] * scale, current[i + 1] * scale, current[i + 2] * scale);
-        }
-        gl.uniform4f(u[3], hit, hold, reply, phase);
-        gl.uniform1f(u[4], style);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        ctx.drawImage(surface, 0, 0);
-        return true;
-    };
+    var high = Math.max(c[0], c[1], c[2]), low = Math.min(c[0], c[1], c[2]);
+    // White and black paper have no hue to rescue, though a black always leans a little some way.
+    var hue = high > 0.03 ? smooth(((high - low) / high - 0.2) / 0.3) : 0;
+    c = [c[0] - low * drain * hue, (c[1] - low * drain * hue) * 0.69, (c[2] - low * drain * hue) * 0.94];
+    var top = Math.max(c[0], c[1], c[2]) || 1;
+    // Deep colours stay deeper than bright ones, but not so deep that a fan looks switched off.
+    var strength = high + (0.5 + 0.5 * Math.sqrt(high) - high) * hue;
+    return { ink: c.map((v) => (v / top) * strength), hue, high };
 }
-// Some SignalRGB renderers expose only Canvas 2D. Sample the same equations
-// at LED scale, then interpolate across the full layout with one draw.
-function makeSoftwareField() {
-    var tile = document.createElement('canvas');
-    var w = (tile.width = 64), h = (tile.height = 40);
-    var c = tile.getContext('2d');
-    if (!c || !c.createImageData || !ctx.drawImage)
-        return null;
-    var image = c.createImageData(w, h), data = image.data;
-    function sq(x) {
-        return x * x;
-    }
-    return function (brightness, hit, hold, reply, phase) {
-        var k = Math.min(1, hit / 0.22);
-        var attack = k * k * (3 - 2 * k);
-        for (var j = 0, i = 0; j < h; j++) {
-            for (var n = 0; n < w; n++) {
-                var u = (n + 0.5) / w, v = 1 - (j + 0.5) / h;
-                var px = style > 1 ? v : u, py = style > 1 ? u : v;
-                if (style % 2)
-                    px = 1 - px;
-                var radius = Math.sqrt(sq(px - 0.5) + sq(py - 0.5));
-                var arm = Math.sin(8 * radius - phase * 9 + (py - 0.5) * 4);
-                var x = px + 0.14 * arm + 0.09 * Math.cos(6 * py + phase * 6);
-                var flow = Math.sin(5 * x - phase * 9);
-                var beam = Math.exp(-15 * sq(x - phase));
-                var wave = 0.68 * Math.exp(-18 * sq(x - 1 + hit)) * attack;
-                var back = 0.9 * Math.exp(-22 * sq(px + phase - 1 - 0.14 * arm)) * reply;
-                var ring = 0.5 + 0.5 * Math.cos(radius * 17 - phase * 13 - hold * 5);
-                var base = (0.37 + 0.17 * flow + 0.64 * beam) * (1 - wave) * (1 - back);
-                var flare = (wave + 0.38 * hold * ring + 0.15 * beam) * (1 - back);
-                for (var ch = 0; ch < 3; ch++) {
-                    data[i++] =
-                        brightness * (base * current[ch] + flare * current[ch + 3] + back * 1.35 * current[ch + 6]);
-                }
-                data[i++] = 255;
+function mix() {
+    var drain = clamp(setting(typeof depth === 'undefined' ? 60 : depth, 60) / 100);
+    var key = paper + drain;
+    if (key === mixed)
+        return;
+    mixed = key;
+    var all = [0, 6, 12].map((i) => solid(paper.slice(i, i + 6), drain));
+    var loud = all.reduce((a, b) => (b.hue > a.hue ? b : a));
+    // Black paper would put the lights out, so it borrows the song's own colour and keeps it low.
+    inks = all.map((s) => (s.high <= 0.03 ? loud.ink.map((v) => v * 0.3) : s.ink));
+    if (!was.length)
+        was = inks;
+}
+// ---- the room
+// Every point is lit by one of the three colours at one brightness. They never add up, because
+// coral plus mint plus blue is white.
+var pick = 0, lit = 0;
+function choose(a, b, c) {
+    pick = a >= b && a >= c ? 0 : b >= c ? 1 : 2;
+    lit = pick === 0 ? a : pick === 1 ? b : c;
+    var next = pick === 0 ? Math.max(b, c) : pick === 1 ? Math.max(a, c) : Math.max(a, b);
+    // Where two colours meet there is a dark seam.
+    lit *= smooth((lit - next) / (0.35 * lit + 0.001));
+}
+const ROOM = 0, EDGE = 1, CENTRE = 2;
+var part = new Uint8Array(width * height), around = new Float32Array(width * height), delay = new Float32Array(width * height), laid = '';
+var matching = false;
+/** Works out what each point is: a place in the room, or a place on the fan that all the fans copy. */
+function layOut() {
+    var kind = typeof fans === 'undefined' ? 'Off' : String(fans);
+    var x0 = setting(typeof fanX === 'undefined' ? 212 : fanX, 212), y0 = setting(typeof fanY === 'undefined' ? 114 : fanY, 114), half = Math.max(5, setting(typeof fanSize === 'undefined' ? 62 : fanSize, 62) / 2);
+    var key = [kind, x0, y0, half].join();
+    if (key === laid)
+        return;
+    laid = key;
+    matching = kind === 'One ring' || kind === 'Two rings';
+    for (var j = 0, p = 0; j < height; j++) {
+        for (var n = 0; n < width; n++, p++) {
+            var x = ((n + 0.5) * 320) / width - x0, y = ((j + 0.5) * 200) / height - y0;
+            part[p] = ROOM;
+            if (Math.max(Math.abs(x), Math.abs(y)) <= half + 1) {
+                // Clockwise from the top. The split leans half an LED so none of twelve sits on it.
+                var turn = wrap(Math.atan2(x, -y) / (2 * Math.PI) + 0.037);
+                part[p] = kind === 'Two rings' && turn >= 0.5 ? CENTRE : EDGE;
+                around[p] = kind === 'Two rings' ? wrap(turn * 2) : turn;
+                delay[p] = part[p] === CENTRE ? 0 : 90 + 120 * around[p];
             }
+            else {
+                // Outside the fan the edge is unrolled, so what circles there runs on along the strips and keys.
+                var away = Math.max(0, Math.abs(x) - half) / (2 * half) + Math.max(0, Math.abs(y) - half) / (6 * half);
+                around[p] = away * 0.8;
+                delay[p] = 220 + 130 * away;
+            }
+            if (!matching)
+                delay[p] = 0;
         }
-        c.putImageData(image, 0, 0);
-        ctx.drawImage(tile, 0, 0, 320, 200);
-        return true;
-    };
+    }
 }
-var softwareField;
-// Draw a continuous field in layout space. Phrase attacks push a band
-// across the room. A second voice answers it from the other side.
+var spin = 0, way = 1, danced = 0, move = 0, kick = 0;
+// Bright at the head, fading behind it, with one LED's worth of lead so it glides between them.
+function comet(behind, length) {
+    behind = wrap(behind);
+    if (behind < length)
+        return Math.pow(1 - behind / length, 1.3);
+    return smooth((behind - 0.84) / 0.16);
+}
+/** The fans are wired together and always match, so they dance in step: each paper has two moves of its own. */
+function dance(p, now) {
+    var a = around[p], where = part[p];
+    var behind = way * (spin - a);
+    var age = now - lineAt, hold = cue[1], reply = cue[2];
+    var A = 0, B = 0, C = 0;
+    if (where === CENTRE) {
+        // The centre lights the whole disc through frosted plastic, where two hues would blur to white.
+        A = 0.76 + 0.24 * kick;
+        if (move === 3)
+            A = 0.66 + 0.34 * Math.cos(2 * Math.PI * spin);
+        if (move === 4)
+            A = 0.5 + 0.4 * smooth(age / 2200);
+    }
+    else {
+        var floor = where === ROOM ? 0.34 : 0.12;
+        if (move === 0)
+            A = Math.max(floor, comet(behind, 0.75));
+        else if (move === 1) {
+            // Two colours chase each other and never touch.
+            A = comet(behind, 0.4);
+            B = comet(behind + 0.5, 0.4);
+        }
+        else if (move === 2) {
+            // Half and half, turning, with a dark LED at each end so none of them has to show both.
+            var side = 1.8 * Math.sin(2 * Math.PI * (a - spin * 0.6));
+            A = smooth(side - 0.3);
+            B = smooth(-side - 0.3);
+        }
+        else if (move === 3) {
+            // The edge breathes in the next colour while the centre rests.
+            B = 0.5 - 0.42 * Math.cos(2 * Math.PI * spin);
+        }
+        else if (move === 4) {
+            // The ring fills as the line is sung, with the next colour at the front.
+            var full = age / 2200, at = wrap(a);
+            A = Math.max(floor * 0.6, 0.9 * smooth((full - at) * 8));
+            B = full < 1.05 ? 1.2 * bell(at - full, 60) : 0;
+        }
+        else {
+            // Three blades, each step a snap to the next LED.
+            var step = Math.floor(spin * 4) + smooth(wrap(spin * 4) * 3);
+            A = Math.max(floor, smooth(0.5 + 1.4 * Math.cos(2 * Math.PI * (3 * a - step / 2))));
+        }
+        // A held word closes the circle. A second voice runs the other way round it.
+        A = Math.max(A, hold);
+        B *= 1 - hold;
+        C = 1.3 * reply * comet(way * (1.3 * spin + a), 0.45);
+    }
+    // Every line starts in the centre and bursts outward.
+    A = Math.max(A, 1.25 * bell((age - delay[p] - 60) / 1000, 60));
+    choose(A, B, C);
+}
+/** Fans that each have their own place in the layout: one field across all of them. */
+function drift(p) {
+    var u = ((p % width) + 0.5) / width, v = 1 - (Math.floor(p / width) + 0.5) / height;
+    var x = style > 1 ? v : u, y = style > 1 ? u : v;
+    if (style % 2)
+        x = 1 - x;
+    var hit = cue[0], hold = cue[1], reply = cue[2], phase = cue[3];
+    if (!prism) {
+        var band = 0.12 + phase * 0.76;
+        choose(0.76 + 0.16 * bell(x - band, 18) + 0.12 * hit + 0.12 * hold, 0, 1.5 * reply * bell(x - 1 + band, 25));
+        return;
+    }
+    var radius = Math.sqrt((x - 0.5) * (x - 0.5) + (y - 0.5) * (y - 0.5));
+    var arm = Math.sin(8 * radius - phase * 9 + (y - 0.5) * 4);
+    var bent = x + 0.14 * arm + 0.09 * Math.cos(6 * y + phase * 6);
+    var ring = 0.5 + 0.5 * Math.cos(radius * 17 - phase * 13 - hold * 5);
+    choose(0.56 + 0.16 * Math.sin(5 * bent - phase * 9) + 0.42 * bell(bent - phase, 15) + 0.12 * kick, 1.25 * bell(bent - 1 + hit, 18) * smooth(hit / 0.22) + 0.95 * hold * ring, 1.4 * bell(x + phase - 1 - 0.14 * arm, 22) * reply);
+}
+// ---- time
+var heard = 0, usual = 0, spread = 0.03, ready = true, kickAt = 0, glow = 0, prism = false;
+/** SignalRGB hears how loud the PC is and nothing finer. A jump above the usual gives the lights a push. */
+function listen(elapsed, now) {
+    kick *= Math.exp(-elapsed / kickFadeMs);
+    var loud = typeof engine === 'undefined' || !engine.audio ? NaN : Number(engine.audio.level);
+    if (!isFinite(loud))
+        return;
+    loud = Math.pow(10, Math.min(0, loud) / 20);
+    heard += (loud - heard) * (1 - Math.exp(-elapsed / 25));
+    usual += (loud - usual) * (1 - Math.exp(-elapsed / 200));
+    var jump = heard - usual;
+    if (ready && jump > 0.012 && jump > 2.2 * spread && now - kickAt > kickGapMs) {
+        kick = 1;
+        kickAt = now;
+        ready = false;
+    }
+    if (jump < 0.66 * spread)
+        ready = true;
+    spread += (Math.abs(jump) - spread) * (1 - Math.exp(-elapsed / 2500));
+}
 function paint() {
     window.requestAnimationFrame(paint);
-    var now = Date.now(), elapsed = now - last;
+    var now = Date.now(), elapsed = Math.max(0, now - last);
     if (elapsed < frameIntervalMs)
         return;
     last = now;
-    var live = now - seen < lostSignalMs && seen !== 0;
-    for (var i = 0; i < current.length; i++) {
-        var tau = !live ? fadeOutMs : i < 9 ? colourResponseMs : motionResponseMs;
-        current[i] += ((live ? target[i] : 0) - current[i]) * (1 - Math.exp(-elapsed / tau));
+    var live = seen !== 0 && now - seen < lostSignalMs;
+    glow += ((live ? 1 : 0) - glow) * (1 - Math.exp(-elapsed / (live ? fadeInMs : fadeOutMs)));
+    if (glow < 0.001)
+        glow = 0;
+    for (var i = 0; i < 4; i++)
+        cue[i] += (target[i] - cue[i]) * (1 - Math.exp(-elapsed / motionResponseMs));
+    prism = typeof prismLighting !== 'undefined' && /^(1|true)$/i.test(String(prismLighting));
+    var still = quiet > 3;
+    layOut();
+    if (paper)
+        mix();
+    listen(elapsed, now);
+    if (still)
+        kick = 0;
+    // Nobody singing is no reason to stand still: the moves go on changing by themselves.
+    if (now - lineAt > restlessMs) {
+        line++;
+        lineAt = now;
     }
-    var brightness = (typeof level === 'undefined' ? 65 : Number(level)) / 100;
-    var pulse = current[9] / 255, hold = current[10] / 255, echo = current[11] / 255, phase = current[12] / 255;
-    if (typeof prismLighting !== 'undefined' && /^(1|true)$/i.test(String(prismLighting))) {
-        try {
-            if (renderField === undefined)
-                renderField = makeField();
-            if (renderField && renderField(brightness, pulse, hold, echo, phase))
-                return;
-        }
-        catch (error) {
-            renderField = null;
-        }
-        try {
-            if (softwareField === undefined)
-                softwareField = makeSoftwareField();
-            if (softwareField && softwareField(brightness, pulse, hold, echo, phase))
-                return;
-        }
-        catch (error) {
-            softwareField = null;
-        }
+    if (danced !== line) {
+        danced = line;
+        way = -way;
     }
-    var band = 0.12 + phase * 0.76;
-    var washes = [
-        [0, 200, 320, 0],
-        [320, 200, 0, 0],
-        [0, 100, 320, 100],
-        [160, 200, 160, 0],
-    ];
-    var a = washes[style];
-    var g = ctx.createLinearGradient(a[0], a[1], a[2], a[3]);
-    for (var j = 0; j <= 20; j++) {
-        var x = j / 20, rgb = [];
-        var near = Math.exp(-18 * Math.pow(x - band, 2));
-        var reply = echo * Math.exp(-25 * Math.pow(x - (1 - band), 2));
-        for (var k = 0; k < 3; k++) {
-            var light = (0.72 + 0.38 * near) * current[k] + 0.09 * near * current[k + 3];
-            light += (0.32 * pulse + 0.26 * hold + 0.32 * reply) * current[k + 6];
-            rgb.push(Math.min(255, Math.round(brightness * light)));
+    move = [0, 4, 1, 3, 2, 5][2 * home + (line & 1)];
+    // Kept to a second of motion per frame at most, in case SignalRGB was asleep.
+    spin += (way * Math.min(elapsed, 1000) * (0.75 + 0.9 * kick) * (1 - 0.75 * cue[1])) / 1000;
+    var bright = clamp(setting(typeof level === 'undefined' ? 65 : level, 65) / 100) * glow;
+    var data = image.data;
+    for (var p = 0, o = 0; p < width * height; p++, o += 4) {
+        var since = now - cutAt - delay[p];
+        if (still) {
+            pick = 0;
+            lit = 0.8;
+            since = now - cutAt;
         }
-        g.addColorStop(x, 'rgb(' + rgb.join(',') + ')');
+        else if (matching)
+            dance(p, now);
+        else
+            drift(p);
+        // A new paper arrives through a blink of dark, so two colours never cross over grey.
+        var ink = (since < 0 ? was : inks)[pick] || [0, 0, 0];
+        lit = Math.min(1, lit) * smooth(0.12 + Math.abs(since) / 80);
+        // Eyes read half the light as three quarters of it, so this keeps the dark parts dark.
+        var light = 255 * bright * Math.pow(lit, 2.2);
+        data[o] = light * ink[0];
+        data[o + 1] = light * ink[1];
+        data[o + 2] = light * ink[2];
+        data[o + 3] = 255;
     }
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    tileCtx.putImageData(image, 0, 0);
+    ctx.drawImage(tile, 0, 0, 320, 200);
 }
 window.requestAnimationFrame(paint);
 </script>

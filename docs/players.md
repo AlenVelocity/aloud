@@ -170,13 +170,33 @@ Every 100 ms the sender can POST a snapshot to `http://127.0.0.1:16034/canvas/ev
 
 Reduced motion keeps the palette order fixed and sends `00000080` for movement. The event carries no lyric strings, title, identifier, artwork bytes or audio. The effect accepts sender `Aloud` and the specified shape or `idle`. This is local message filtering, without authentication.
 
-The effect draws into a 320 × 200 layout at intervals of at least 40 ms. It interpolates colour bytes with a 155 ms time constant and cue bytes with 150 ms. On `idle` or after 1.6 s without contact it fades toward black with a 480 ms time constant. Default brightness is 65%.
+[The effect](../src/signalrgb/effect.ts) computes a 64 × 40 tile on the CPU and scales it over the 320 × 200 layout. SignalRGB 2.5.86 renders effects with Ultralight, which has no WebGL. A frame took about 0.3 ms there. Cues are smoothed with a 150 ms time constant. On `idle` or after 1.6 s without contact it fades to black with a 480 ms time constant. Default brightness is 65%.
 
-- **Wash** uses 21 gradient stops, one of four directions, a travelling highlight and an opposing reply.
-- **Prism lighting** draws a full-screen triangle in WebGL. The fragment shader flips or swaps axes, warps a travelling beam, adds a ring for sustained words and sends a counter-wave for backing vocals.
-- **Software fallback** samples corresponding equations on a 64 × 40 Canvas 2D tile and scales it across the layout. That is one twenty-fifth of the full pixel count. If both field renderers fail, the wash remains available.
+### Why coral used to look white
 
-Sending cues lets SignalRGB interpolate at its own cadence and map one continuous field onto the configured devices. Streaming the app canvas would couple lighting to display frame rate, resolution and visibility.
+Two things washed the colours out, and each has its own fix.
+
+**A screen value is not an LED value.** sRGB bends its numbers to suit the eye, while an LED’s light is proportional to the number it gets. Sent unchanged, a coral cover’s `#ff8f6a` shines like `#ffc5ad` on a screen. `solid` converts to linear light first, which gives 255, 70, 37. It then takes out part of the grey, set by **Colour depth**, and scales green and blue by FastLED’s 255, 176, 240 for a typical strip.
+
+**Coral plus teal plus blue is white.** The old effect added the three papers together. `choose` now gives each point one paper at one brightness, with a dark seam where two meet. When the paper changes, a point blinks through dark for about 80 ms, so nothing crosses over grey. White paper stays white. Black paper borrows the song’s loudest colour at 30%.
+
+### Where the light goes
+
+- **Wash** is the default. One of four directions, a travelling highlight and an opposing reply.
+- **Prism lighting** warps a travelling beam, adds a ring for sustained words and sends a counter-wave for backing vocals.
+- **Matching fans** replaces both. Fans on a splitter all receive the same data, so no software can tell them apart. The effect uses what one fan has: a position round its ring and, with **Two rings**, a centre and an edge. The centre keeps to one colour because frosted plastic would blur two of them to white. Outside the fan the edge is unrolled, so what circles it runs on along the strips and keys.
+
+| Cue | On matching fans |
+| --- | --- |
+| Line starts | A burst from the centre to the edge and out into the room. The direction flips |
+| Current paper | Picks a pair of moves, and lines alternate between them. A chorus that returns to its paper gets its moves back |
+| Held word | The edge closes into a full ring and slows down |
+| Backing voice | A comet in the third colour runs the other way |
+| No new line for 6 s | The next move starts by itself |
+
+SignalRGB also offers `engine.audio.level`. On the PC this was measured on, its frequency bands were empty and the loudness followed the beat only slightly better than chance, so jumps in it give a small push and nothing depends on them. Pushes are at least 340 ms apart to stay under three flashes a second. Reduced motion shows a steady glow. The effect recognises it by four snapshots in a row with the movement `00000080`.
+
+Sending cues lets the effect move at its own cadence and map one continuous field onto the configured devices. Streaming the app canvas would couple lighting to display frame rate, resolution and visibility.
 
 ## Building and checking the helpers
 

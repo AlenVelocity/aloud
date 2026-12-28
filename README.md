@@ -120,7 +120,13 @@ On a Mac every look follows the song’s clock and its words.
 
 ## SignalRGB on Windows
 
-The optional [Aloud effect](src/signalrgb/Aloud.html) ships in `resources/app/src/signalrgb`. Copy `Aloud.html` to the SignalRGB custom effects folder (normally `Documents/WhirlwindFX/Effects`), restart SignalRGB and select Aloud. Turn on **SignalRGB** in Aloud’s menu. For a room-wide shader, turn on **Prism lighting** in the effect’s [SignalRGB controls](https://docs.signalrgb.com/developer/lightscripts/meta-tags-/). It works with every look, and with songs that have no words. On a 2D-only renderer such as Ultralight, Aloud computes the same waves on a smaller grid. If neither rendering path is available, it keeps the regular colour wash. Select your previous effect to switch back.
+The optional [Aloud effect](src/signalrgb/Aloud.html) ships in `resources/app/src/signalrgb`. Copy `Aloud.html` to the SignalRGB custom effects folder (normally `Documents/WhirlwindFX/Effects`), restart SignalRGB and select Aloud. Turn on **SignalRGB** in Aloud’s menu. It works with every look, and with songs that have no words. Select your previous effect to switch back.
+
+The effect has its own [controls in SignalRGB](https://docs.signalrgb.com/developer/lightscripts/meta-tags-/):
+
+- **Colour depth** decides how strong the cover’s colours are. At 0 they are the exact shades. Higher takes the white out of them.
+- **Prism lighting** sends waves through the whole room.
+- **Matching fans** is for fans on a splitter, which can only copy each other. Each one becomes a small stage of its own. Choose **Two rings** if its centre and edge light up separately, with the centre on the left half of the fan in your layout. Choose **One ring** for any other fan. Then set **Fan centre** and **Fan size** to where that fan is in your SignalRGB layout, which is 320 across and 200 down.
 
 Lighting starts off. When enabled, Aloud sends colours and motion values to the [SignalRGB canvas event API](https://docs.signalrgb.com/developer/lightscripts/creating-dev-integrations/) at `127.0.0.1:16034`. The effect uses your existing device layout. The room follows phrase changes, held notes and backing vocals even with Aloud hidden. It fades to black on pause or loss of contact. The messages contain no audio, lyrics or song identifiers.
 

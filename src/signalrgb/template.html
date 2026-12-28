@@ -1,9 +1,14 @@
 <head>
   <title>Aloud</title>
-  <meta description="Album colours, moving phrases and a second wave for backing vocals. Turn on SignalRGB in Aloud." />
+  <meta description="Album colours that move with the words. If your fans all show the same thing, choose Matching fans. Turn on SignalRGB in Aloud." />
   <meta publisher="Aloud" />
-  <meta property="prismLighting" label="Prism lighting" type="boolean" default="0" />
   <meta property="level" label="Brightness" type="number" min="1" max="100" default="65" />
+  <meta property="depth" label="Colour depth" type="number" min="0" max="100" default="60" />
+  <meta property="prismLighting" label="Prism lighting" type="boolean" default="0" />
+  <meta property="fans" label="Matching fans" type="combobox" values="Off,One ring,Two rings" default="Off" />
+  <meta property="fanX" label="Fan centre, across" type="number" min="0" max="320" default="212" />
+  <meta property="fanY" label="Fan centre, down" type="number" min="0" max="200" default="114" />
+  <meta property="fanSize" label="Fan size" type="number" min="10" max="200" default="62" />
 </head>
 <body style="margin:0;padding:0">
   <canvas id="room" width="320" height="200"></canvas>
