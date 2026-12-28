@@ -1,5 +1,5 @@
 // What Windows itself calls an app, its icon, and how to open it: the same things the Start menu shows.
-use crate::apps::{music, plain_name, MUSIC};
+use crate::apps::{self, music, plain_name, MUSIC};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use windows::core::{Result, HSTRING};
@@ -25,6 +25,8 @@ pub fn name(id: &str) -> String {
     let mut kept = KEPT.lock().unwrap();
     kept.get_or_insert_default().entry(id.into()).or_insert_with(|| start_name(id).ok().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| plain_name(id))).clone()
 }
+/// Whether what it plays is a song. See apps.rs.
+pub fn for_music(id: &str) -> bool { music(id).is_some() || apps::for_music(id, &name(id)) }
 fn start_name(id: &str) -> Result<String> {
     unsafe {
         let item: IShellItem = SHCreateItemFromParsingName(&place(id), None)?;

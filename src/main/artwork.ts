@@ -1,7 +1,7 @@
 import { nativeImage } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
-import { searchCatalogue } from './lyrics/index.js'
+import { isWeb, named, searchCatalogue } from './lyrics/index.js'
 import { alike, key } from '../shared/text.js'
 import type { Tell } from '../shared/ipc.js'
 import type { CurrentSong } from './recording.js'
@@ -27,8 +27,13 @@ export function createArtwork(covers: string, current: () => CurrentSong | null,
         await new Promise((r) => setTimeout(r, w))
         if (!isCurrentPlayback() || me.sharp) return
         try {
-          const hits = await searchCatalogue(me, 'us', '', signal),
+          // the words may have come with a better name than the title of the video
+          const called = { ...me, ...me.lyrics?.as },
+            fits = isWeb(called) && named(called)
+          const records = await searchCatalogue(called, 'us', '', signal),
+            hits = fits ? records.filter((h) => fits(h.trackName, h.artistName)) : records,
             near = (h: (typeof hits)[number]) => alike(key(h.collectionName || ''), key(me.album))
+          if (!hits.length && fits && !me.lyrics) continue
           if (!hits.length) return
           const urls = [
             ...new Set(
@@ -48,9 +53,11 @@ export function createArtwork(covers: string, current: () => CurrentSong | null,
                 break
               }
           }
+          // but a still from a video is on no record at all
+          if (fits) url ??= urls[0]
           if (!url) return
           const data = await get(url.replace('100x100', '1200x1200'))
-          if (isCurrentPlayback() && !me.sharp) onArt({ name: me.name, artist: me.artist, data })
+          if (isCurrentPlayback() && !me.sharp) onArt({ ...(me.said ?? me), data })
           return
         } catch {}
       }
@@ -69,7 +76,7 @@ export function createArtwork(covers: string, current: () => CurrentSong | null,
   let shots = 0
   function onArt(a: Omit<Artwork, 'data'> & { data: Buffer | string }) {
     const song = current()
-    if (!song || a.name !== song.name || song.sharp) return
+    if (!song || a.name !== (song.said ?? song).name || song.sharp) return
     const i = nativeImage.createFromBuffer(Buffer.isBuffer(a.data) ? a.data : Buffer.from(a.data, 'base64'))
     if (i.isEmpty()) return
     const { width: w, height: h } = i.getSize(),

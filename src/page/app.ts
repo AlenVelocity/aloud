@@ -7,7 +7,7 @@ import type { Shot } from '../stage/looks/director.js'
 import { prepareSong, type PageScore } from './prepare-song.js'
 import { selectLook, type VisibleLook } from './selection.js'
 import { viewport } from './viewport.js'
-import { seeking, tenth } from './seeking.js'
+import { furthestNudge, seeking, tenth } from './seeking.js'
 import { coverPresentation } from './cover.js'
 import { element as $, canvasById } from './dom.js'
 // The page: hears about songs, keeps time, and decides what is on the screen.
@@ -23,6 +23,9 @@ import { openFilm } from '/stage/film.js'
 import { makeControls } from './controls.js'
 import { makeVersions } from './versions.js'
 import { versionOf } from '/shared/versions.js'
+
+const reactionSeconds = 0.25
+const adviceMs = 7000
 
 const canvas = canvasById('stage'),
   body = document.body.classList
@@ -219,6 +222,7 @@ const ui = makeControls({
   setWild,
   seek,
   follow,
+  firstLine,
   looks: choice,
   cueAt: (t) => stage.cueAt(t - nudge),
   versions: {
@@ -264,7 +268,7 @@ function setSync(by: number) {
 }
 function setNudge(by: number) {
   if (!song || shown?.lyrics?.kind !== 'timed') return
-  nudge = tenth(by, 9.9)
+  nudge = tenth(by, furthestNudge)
   const using = versionOf(song.lyrics),
     id = trial?.id ?? using
   if (trial) trial.nudge = nudge
@@ -276,6 +280,19 @@ function setNudge(by: number) {
     nudge ? `Lyrics ${Math.abs(nudge).toFixed(1)} s ${nudge < 0 ? 'earlier' : 'later'}` : 'Lyrics as written',
   )
   wakeUp()
+}
+function firstLine() {
+  if (score?.kind !== 'timed' || !score.lines.length) return
+  // Nobody presses a key the moment they hear something.
+  const late = state === 'playing' ? reactionSeconds : 0
+  setNudge(playhead.time() - score.lines[0].t - late)
+}
+// The words may be for a record that starts sooner than the video of it. Only a person can hear when.
+let advised: string | null = null
+function advise() {
+  if (!song?.lyrics?.length || !singable() || song.nudge || advised === song.key) return
+  advised = song.key
+  ui.note('Timed for another cut. Press / when the singing starts', adviceMs)
 }
 function seek(positionSeconds: number) {
   if (allowed?.seek === false) return ui.note(`${player()} can’t be moved from here`)
@@ -390,6 +407,7 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
       })
     }
     present()
+    advise()
     cover.updateCover(s)
     if (s.film && !film)
       openFilm(s.film, $('film'))
@@ -409,7 +427,7 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
   },
   lyrics(s) {
     if (song?.key !== s.key) return
-    const { lyrics, romaji, nudge: by } = song
+    const { lyrics, romaji, nudge: by, name, artist } = song
     Object.assign(song, s, { soon: false, art: song.art || s.art })
     const other = versionOf(song.lyrics) !== versionOf(lyrics)
     // What was set here is newer than anything on its way back.
@@ -421,6 +439,9 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
     if (song.romaji !== romaji) versions.respell()
     // The words that were just chosen are there already.
     if (song.romaji !== romaji || !alike(song.lyrics, lyrics)) present()
+    // The title of a video can leave open who sings it, or what it is called.
+    if (song.name !== name || song.artist !== artist) cover.rename(song)
+    advise()
     if (song.art) cover.updateCover(song)
   },
   players(all) {

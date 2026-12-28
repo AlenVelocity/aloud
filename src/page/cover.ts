@@ -120,6 +120,7 @@ export function coverPresentation(
   return {
     about,
     updateCover,
+    rename: name,
     get holdUntilMs() {
       return hold
     },

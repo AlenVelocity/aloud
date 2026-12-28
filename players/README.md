@@ -9,6 +9,7 @@ The only part that knows which computer it is on. A player is a small program th
 - `state` is `playing`, `paused`, `stopped` (the app is open with nothing chosen), `closed`, or `denied` (the computer won't let us look).
 - `pos` is where the song was, in seconds, at the moment `at` (milliseconds since 1970, this computer's clock). Aloud counts forward from there.
 - `from` and `app`, on Windows, are the id and the name of the player it comes from. When nothing is open they are what `open` would open, and left out if there is nothing. The Mac’s helper never sends them: there it is always Apple Music.
+- `web`, on Windows, is `true` for a browser, or anything else that isn’t only there for music. The name may be the title of a video then, and it may not be a song at all. Aloud makes sense of it in `src/main/web.ts`.
 - `can`, on Windows, is `{"seek":true,"whole":false,"next":true,"back":true}`: what this player allows, and whether it can only be moved to whole seconds.
 - `waiting`, on Windows, is `true` while a song says it plays but can’t be heard yet, because it is still loading. `pos` stands still until it is.
 - Sent whenever something changes, and a few times a second while a song plays.
@@ -17,7 +18,7 @@ The only part that knows which computer it is on. A player is a small program th
 
 Two more on Windows, for the list of players:
 
-- `{"type":"players","list":[{"id":"","app":"Spotify","music":true,"playing":false,"name":"","artist":""}]}` is everything that is open and has something to play, sent when any of it changes. `music` is `true` for an app that is only there for music. Those are followed as soon as they start.
+- `{"type":"players","list":[{"id":"","app":"Spotify","music":true,"playing":false,"name":"","artist":""}]}` is everything that is open and has something to play, sent when any of it changes. `music` is `true` for an app that is only there for music, or a music site that was installed as an app. Those are followed as soon as they start.
 - `{"type":"icon","id":"","size":64,"data":"base64 of the pixels, blue green red alpha"}` once for each of them.
 
 ## What it hears (stdin)

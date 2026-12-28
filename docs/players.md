@@ -61,6 +61,20 @@ Choosing a player moves the music. The new one is asked to play first, and only 
 
 [`roster.rs`](../players/windows/src/roster.rs) keeps that list on a thread of its own, once a second. [`shell.rs`](../players/windows/src/shell.rs) asks the Start menu for names and icons. What the players in the list are playing goes to the window and nowhere else. Only the song that is followed is looked up.
 
+A browser has one session for all its pages, and it disappears for a moment between two videos. One that somebody chose is waited for for `AWAY = 5.0` s before Aloud looks elsewhere. A music site that was installed as an app, such as YouTube Music, has an id of its own and counts as a music app if its name is on a short list.
+
+### A song in the title of a video
+
+A browser gives the title of the video and the name of the channel, such as `Patola Video Song | Blackmail | Irrfan Khan & Kirti Kulhari | Guru Randhawa` by `T-Series`. The album is never there. [`web.ts`](../src/main/web.ts) makes a song of that, and keeps what it was called in `said`, because covers, seeks and the next report still go by it.
+
+- Brackets are put away first, then words about the video are taken off, then quotes and dashes decide which half is the title. Everybody named anywhere becomes a credit. If the halves could be the other way around, `other` has that reading. `guess` says that the artist may be a film.
+- [The search](words.md#a-video-is-not-a-record) can accept a record under any of the credits. If the title left the artist open, the records decide what the page shows.
+- Shorter than 61 s is an advert or a clip. A longer advert is shown by its own title, because nothing Windows reports tells it apart. The song before it is shown as paused where it was, and goes on when it is back.
+- Over 15 minutes, without an artist, or called a trailer, an episode or the like, it is shown by its own title and nobody is asked about it.
+- The picture is a still of about 150 pixels, so a cover from Apple’s catalogue is used as soon as there is one.
+
+Titles have no rules. This was written against 204 videos of a song’s length from YouTube searches, then tried on 164 it hadn’t seen, songs or not. 120 of those got timed words and 5 got words without times. One was wrong, a trailer with the name of a song. What it had missed for a reason, such as 【】 around a title, was put right afterwards. [Its tests](../test/web.test.mts) have one title of each kind.
+
 - Without a session to follow, one Tool Help process snapshot a second distinguishes a music app running with nothing selected (`stopped`) from none running (`closed`). If several are running, the one to stay with comes first, then the one that was followed last. A toggle with a music app already open but no session brings it forward. `open` uses Explorer’s AppsFolder route for the player to stay with, the last one a song came from, or the first music app that is installed.
 - Media, playback and timeline events wake the main loop via a Rust channel. The loop waits 15 ms after a change and drains queued events so a burst can share one read. Commands, seek completions and stdin closure travel on the same channel. Slow slider operations and metering have their own threads.
 - `Changing` and `Opened` reuse the last known playback state when available. A newly opened session defaults to paused. An empty title yields stopped. A failed session read retries in 200 ms.

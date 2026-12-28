@@ -6,8 +6,10 @@ import type { TileState } from './look-tiles.js'
 import type { Lyrics } from '../shared/lyrics.js'
 function lyricSource(lyrics: Lyrics | null | undefined) {
   if (!lyrics) return 'Looking for the words'
-  if (lyrics.kind === 'timed')
+  if (lyrics.kind === 'timed') {
+    if (lyrics.length) return `${provider(lyrics)}, timed for ${clockText(lyrics.length)}`
     return provider(lyrics) + (wordByWord(lyrics) ? ', word by word' : ', line by line')
+  }
   if (lyrics.kind === 'untimed') return provider(lyrics) + ', not timed'
   if (lyrics.kind === 'instrumental') return 'Instrumental'
   return lyrics.offline ? 'Trying again in a moment' : 'No lyrics found'
@@ -18,6 +20,8 @@ import { LOOKS, lookOf } from '/stage/looks/index.js'
 import { rgb, shine } from '/stage/looks/kit.js'
 import { makeScale, makeSwitch } from './scale.js'
 import { makeLookTiles } from './look-tiles.js'
+import { clockText } from './dial.js'
+import { furthestNudge } from './seeking.js'
 import { provider, wordByWord } from './version-text.js'
 import { MODES, readingOf } from '/shared/reading.js'
 
@@ -70,8 +74,8 @@ export function makePanel({
       },
     }),
     nudge: makeScale($('nudgeScale'), {
-      from: -9.9,
-      to: 9.9,
+      from: -furthestNudge,
+      to: furthestNudge,
       step: 0.1,
       strong: 10,
       slide: true,

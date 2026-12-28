@@ -97,6 +97,9 @@ function rawLine(value: unknown): value is RawLine {
   )
 }
 
+const called = (value: unknown) =>
+  object(value) && typeof value.name === 'string' && typeof value.artist === 'string'
+
 export function savedLyrics(value: unknown): value is Lyrics {
   if (
     !object(value) ||
@@ -112,6 +115,8 @@ export function savedLyrics(value: unknown): value is Lyrics {
     (value.source !== undefined && value.source !== 'apple') ||
     (value.sync !== undefined && value.sync !== 'word' && value.sync !== 'line') ||
     !optionalNumber(value.from) ||
+    !optionalNumber(value.length) ||
+    !(value.as === undefined || called(value.as)) ||
     (value.words !== null && !optionalNumber(value.words)) ||
     !optionalNumber(value.records) ||
     !optionalNumber(value.agree)

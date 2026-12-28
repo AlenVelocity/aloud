@@ -1,7 +1,7 @@
 import type { Song } from '../shared/ipc.js'
 import type { TextLine } from '../shared/lyrics.js'
 import { inMode } from '/shared/reading.js'
-import { voices } from '/shared/timing.js'
+import { reach, voices } from '/shared/timing.js'
 import { score } from '/stage/kinetic/score.js'
 import { cast } from '/stage/looks/director.js'
 import type { RendererId } from '../stage/looks/types.js'
@@ -12,7 +12,8 @@ export type PageScore = Identity &
   (({ kind: 'timed' } & ReturnType<typeof voices>) | { kind: 'untimed'; lines: TextLine[]; vocals?: never })
 
 export function prepareSong(song: Song, can: (id: RendererId) => boolean) {
-  const { key, name, artist, dur, lyrics, romaji } = song
+  const { key, name, artist, lyrics, romaji } = song,
+    dur = reach(song)
   const identity = { key, name, artist, dur }
   function displayLines() {
     if (lyrics?.kind === 'timed') return { kind: 'timed' as const, lines: inMode(lyrics.lines, romaji) }

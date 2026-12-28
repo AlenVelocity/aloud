@@ -15,7 +15,7 @@ pub fn work(m: Manager) {
     loop {
         let mut list = vec![];
         for s in sources(&m) {
-            let known = music(&s.id);
+            let (known, songs) = (music(&s.id), shell::for_music(&s.id));
             let (mut name, mut artist) = (String::new(), String::new());
             if let Ok(p) = s.session.TryGetMediaPropertiesAsync().and_then(|p| p.join()) {
                 name = p.Title().unwrap_or_default().to_string();
@@ -23,14 +23,14 @@ pub fn work(m: Manager) {
                 if is_apple(&s.id) { artist = part(&artist, "").0 }
             }
             // some apps leave an empty entry behind
-            if name.is_empty() && known.is_none() { continue }
+            if name.is_empty() && !songs { continue }
             if drawn.insert(s.id.clone()) {
                 let exe = known.map(|i| MUSIC[i].exe.to_string()).or_else(|| s.id.rsplit('\\').next().map(str::to_lowercase).filter(|f| f.ends_with(".exe")));
                 let at = exe.and_then(|e| pids(|n| n == e).first().copied()).and_then(file);
                 if let Some(b) = shell::icon(&s.id, at) { say(json!({"type": "icon", "id": s.id, "size": shell::ICON, "data": base64(&b)})) }
             }
             let app = shell::name(&s.id);
-            list.push((known.is_none(), app.to_lowercase(), json!({"id": s.id, "app": app, "music": known.is_some(), "playing": s.status == Some(Status::Playing), "name": name, "artist": artist})));
+            list.push((!songs, app.to_lowercase(), json!({"id": s.id, "app": app, "music": songs, "playing": s.status == Some(Status::Playing), "name": name, "artist": artist})));
         }
         // always in the same order, so nothing moves away from under the pointer
         list.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));

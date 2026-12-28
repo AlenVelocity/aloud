@@ -6,6 +6,10 @@ export interface CurrentSong extends Recording {
   sharp?: boolean
   /** Not played by Apple Music, so nothing in its cache is there because of it. */
   elsewhere?: boolean
+  /** What its player calls it, if that had to be made sense of first. Covers and seeks go by that. */
+  said?: { name: string; artist: string }
+  /** In a browser, and no song as far as anybody can tell. It is never looked up. */
+  other?: boolean
   film?: string | null
   lyrics?: Lyrics
   palette?: string
@@ -27,6 +31,11 @@ export function createPlaybackGeneration() {
   }
   return { cancel, begin }
 }
-export function sameSong(a: { name?: string; artist?: string; dur?: number } | null, b: Recording | null) {
-  return !!a && !!b && a.name === b.name && a.artist === b.artist && Math.abs((a.dur ?? 0) - b.dur) < 1
+export function sameSong(
+  a: { name?: string; artist?: string; dur?: number } | null,
+  b: (Recording & Pick<CurrentSong, 'said'>) | null,
+) {
+  if (!a || !b) return false
+  const { name, artist } = b.said ?? b
+  return a.name === name && (a.artist ?? '') === artist && Math.abs((a.dur ?? 0) - b.dur) < 1
 }

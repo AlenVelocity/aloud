@@ -52,7 +52,7 @@ export function transport({ mac, playback, send, tell, lighting, sync }: Transpo
       const timer = setTimeout(() => seekResult({ id, ok: false }), acknowledgementTimeoutMs)
       pendingSeek = { key, id, at, timer, track: song }
     }
-    send({ cmd: 'seek', at, id, name: song.name, dur: song.dur })
+    send({ cmd: 'seek', at, id, name: (song.said ?? song).name, dur: song.dur })
   }
 
   function reconnect() {

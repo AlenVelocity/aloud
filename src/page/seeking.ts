@@ -7,6 +7,8 @@ const windowsGraceMs = 3500
 const macGraceMs = 400
 // On Windows the new sound was there 0.16 s after Aloud asked for it.
 const windowsSoundDelayMs = 160
+/** Seconds the words of one song can be moved by. A video can have a scene of a minute before the music starts. */
+export const furthestNudge = 120
 export const tenth = (by: number, end: number) => Math.max(-end, Math.min(end, Math.round(by * 10) / 10))
 
 // Screen coordinates and seek requests use song time. The Windows offset is

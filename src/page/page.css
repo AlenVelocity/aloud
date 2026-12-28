@@ -275,7 +275,7 @@ body:not(.small,.staged) #title.long {
   box-shadow: 0 4px 16px #0002;
 }
 #follow:hover { background: #27272b }
-#line { left: 50%; line-height: 42px; opacity: 0; pointer-events: none; transition: opacity .18s }
+#line { left: 50%; line-height: 42px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .18s }
 #line.show { opacity: 1 }
 
 /* Narrow windows keep the song and the controls in their own space. */
@@ -357,7 +357,7 @@ body:not(.small,.staged) #title.long {
 .staged :is(#by, #preview) { font-size: 15px }
 .staged #window { color: white; background: #10101699; border-radius: 24px }
 .staged #about { display: none }
-.staged #line { bottom: calc(var(--deck) + 8px) }
+:is(.small:not(.solo), .short, .staged) #line { bottom: calc(var(--deck) + 8px) }
 
 /* Every version of the words side by side, each in its own picture. What is said about one is under it, never on it. */
 #versions { position: absolute; inset: 0; z-index: 1; background: #101013; --top: 56px; --foot: 114px }

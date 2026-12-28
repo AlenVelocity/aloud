@@ -23,6 +23,7 @@ export function makeControls({
   setWild,
   seek,
   follow,
+  firstLine,
   cueAt,
   looks,
   versions,
@@ -107,6 +108,7 @@ export function makeControls({
       if (target !== undefined) seek(target)
     } else if (e.key === '.') setNudge(nudge + 0.1)
     else if (e.key === ',') setNudge(nudge - 0.1)
+    else if (e.key === '/' && !e.repeat) firstLine()
     else if (e.key === 'f' || (e.key === 'Escape' && full)) act.full()
     else if (e.key === 'l' && !e.repeat && song) $('options').click()
     else if (e.key === 'p' && !e.repeat) players.toggle()
@@ -121,12 +123,12 @@ export function makeControls({
     } else return
     e.preventDefault()
   })
-  function note(t: string) {
+  function note(t: string, ms = messageMs) {
     if (panel.open || players.open) return
     $('line').textContent = t
     $('line').classList.add('show')
     clearTimeout(noteTimer)
-    noteTimer = window.setTimeout(() => $('line').classList.remove('show'), messageMs)
+    noteTimer = window.setTimeout(() => $('line').classList.remove('show'), ms)
   }
   return {
     panel,

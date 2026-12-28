@@ -23,6 +23,8 @@ export interface ControlOptions
   extends Omit<DialOptions, 'wake'>, Omit<PanelOptions, 'wake' | 'choose' | 'audition' | 'versions'> {
   versions: { open(): void; key(e: KeyboardEvent): boolean }
   follow(): void
+  /** The first line is being sung right now. */
+  firstLine(): void
   looks: Pick<PanelOptions, 'choose' | 'audition'> & {
     visual(): void
     words(): void
