@@ -50,7 +50,7 @@ export function openCast(ctx) {
     let set = sets.get(id)
     if (set) return set
     set = place(ctx, line, box, options)
-    set.letters = set.pieces.flatMap(p => letters(ctx, p))
+    set.letters = set.pieces.flatMap(p => letters(ctx, p).map(l => ({ ...l, piece: p })))
     for (const list of [set.pieces, set.letters]) list.forEach((p, i) => { p.i = i; p.n = list.length; p.a = rand(line.id ?? 7, i * 2); p.b = rand(line.id ?? 7, i * 2 + 1) })
     set.rows = []
     for (const p of set.pieces) (set.rows[p.row] ??= { start: p.onset, top: Infinity, bottom: -Infinity }, set.rows[p.row].top = Math.min(set.rows[p.row].top, p.y - p.top), set.rows[p.row].bottom = Math.max(set.rows[p.row].bottom, p.y - p.top + p.h))
@@ -80,9 +80,13 @@ export function openCast(ctx) {
       if (leave?.whole) hang(ctx, leave.from({ ...base, k: gone }), set.x, set.y + set.h, set.w, set.h)
       if (act.build && timed && set.rows.length > 1) build(set, box, t)
     }
-    const loose = !still && ((enter.letters && (timed ? t < line.until : t < to + .9)) || leave?.letters)
+    // Going from letters to whole words may not move anything. A wave runs
+    // through the letters, so it keeps them. In a line that only leaves by
+    // letters, everything but the leaving still happens to its words.
+    const loose = !still && ((enter.letters && (timed || t < to + .9 || act.live === 'wave')) || leave?.letters)
     let before = line.t
-    for (const p of loose ? set.letters : set.pieces) {
+    for (const l of loose ? set.letters : set.pieces) {
+      const p = enter.letters ? l : l.piece ?? l
       let k = 9, after = 9
       if (!still) {
         const first = !timed || p.onset <= line.t + .04
@@ -107,12 +111,12 @@ export function openCast(ctx) {
       if (!still) {
         const live = lives[act.live](u)
         if (live && !live.whole) hang(ctx, live, p.x, p.y, p.w, p.top)
-        if (leave && !leave.whole) hang(ctx, leave.from({ ...u, k: gone }), p.x, p.y, p.w, p.top)
+        if (leave && !leave.whole) { const q = leave.letters ? l : p; hang(ctx, leave.from({ ...u, p: q, a: q.a, b: q.b, k: gone }), q.x, q.y, q.w, q.top) }
         if ((k < 1 || after < .9) && !how.whole) hang(ctx, how.from({ ...u, k, s: after }), p.x, p.y, p.w, p.top)
         const hold = sustain(p.word, t), punch = timed && t >= p.onset ? Math.exp(-(t - p.onset) * 11) : 0
         if (hold || punch > .02) hang(ctx, { sy: 1 + .09 * hold + .05 * amp * punch, sx: 1 + .02 * hold + .025 * amp * punch, ay: 0 }, p.x, p.y, p.w, p.top)
       }
-      paint(p)
+      paint(l)
       ctx.restore()
     }
     ctx.restore()

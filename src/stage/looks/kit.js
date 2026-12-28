@@ -131,7 +131,7 @@ export function ink(ctx, p, outline = 0) {
 }
 
 const graphemes = new Intl.Segmenter('ja', { granularity: 'grapheme' })
-/** The letters of a piece, each one a piece of its own. Joined writing comes back whole. */
+/** The letters of a piece, each one a piece of its own and exactly where it stands in the word. Joined writing comes back whole. */
 export function letters(ctx, p) {
   if (isJoined(p.text) || isRTL(p.text)) return [{ ...p, k: 0, of: 1 }]
   ctx.font = p.font
@@ -140,9 +140,11 @@ export function letters(ctx, p) {
   let before = ''
   const all = Array.from(graphemes.segment(p.text), s => s.segment)
   all.forEach((text, k) => {
-    const from = ctx.measureText(before).width, m = ctx.measureText(text)
+    const m = ctx.measureText(text)
     before += text
     if (!text.trim()) return
+    // Measured up to and including this letter, since a pair like AY or LO stands closer together.
+    const from = ctx.measureText(before).width - m.width
     out.push({ ...p, text, k, of: all.length, left: 0, x: p.x + (from + p.left) * p.sx,
       w: (m.actualBoundingBoxRight || m.width) * p.sx })
   })

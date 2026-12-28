@@ -632,10 +632,12 @@ export function open(canvas) {
     for (const p of g.set.pieces) {
       const x = p.x * m.a[0] - p.y * m.a[1] + m.b[0], y = p.x * m.a[1] + p.y * m.a[0] + m.b[1], far = (p.w + p.h) * scale
       if (x < -far || y < -far || x > f.w + far || y > f.h + far) continue
-      if (settled || plain || !p.word) { word(p, m, 1, look); continue }
+      if (settled || plain || !p.word || past && s.live === 'stroke') { word(p, m, 1, look); continue }
       const since = t - p.onset, on = clamp((since + .03) / .06)
       const kick = 1 + Math.min(p.give, .095) * smooth((since + .045) / .045) * Math.exp(-8 * Math.max(0, since))
-      if (s.live === 'kick') word(p, m, kick, look)
+      // Once the camera lets go every word is there, whatever it came in by. Its
+      // kick still has to fade by itself, or the last word jumps back into place.
+      if (past || s.live === 'kick') word(p, m, kick, look)
       else if (s.live === 'tone') word(p, m, kick, { ...look, type: shade(ground, type, .3 + .7 * on) })
       else if (s.live === 'seeds') {
         const k = out((since + .05) / .14)
@@ -746,7 +748,7 @@ export function open(canvas) {
       c.fillStyle = shade(outer.ground, outer.type, 0)
       c.fillRect(0, 0, w, h)
       for (const o of seen) {
-        lettering(o.i, o.m, t, f, { ...(o.copy ?? shots[o.i]), settled: f.still, plain: !!o.copy || o.past, past: !!o.past })
+        lettering(o.i, o.m, t, f, { ...(o.copy ?? shots[o.i]), settled: f.still, plain: !!o.copy, past: !!o.past })
         if (o.i === k && !o.copy && here.under.length) company(k, o.m, t, f)
         if (o.i === k - 1 && !o.copy && back.under.length) company(k - 1, o.m, t, f)
       }
