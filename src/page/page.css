@@ -32,12 +32,12 @@ button:hover { background-color: #ffffff12 }
 button:active { transform: scale(.9); background-color: #ffffff20 }
 button:focus-visible, #track:focus-visible { outline: 2px solid white; outline-offset: 2px }
 svg { display: block; fill: currentColor; width: 22px; height: 22px }
-.chrome, .full:not(.open) :is(#bar, #options) {
+.chrome, .full:not(.open) :is(#bar, #options, #player) {
   opacity: 0;
   pointer-events: none;
   transition: opacity .32s;
 }
-.open .chrome, #bar, #options { opacity: 1; pointer-events: auto; transition: opacity .18s }
+.open .chrome, #bar, #options, #player { opacity: 1; pointer-events: auto; transition: opacity .18s }
 .full.still, .full.still #stage { cursor: none !important }
 #window { position: fixed; top: 4px; right: 8px; display: flex; color: #ffffffba }
 #corner { display: flex }
@@ -51,7 +51,7 @@ svg { display: block; fill: currentColor; width: 22px; height: 22px }
   transition: opacity .25s, translate .55s var(--ease);
 }
 .solo #now { translate: calc(50vw - var(--x) - 50%) 0 }
-.empty #now, .filmed #now, .filmed #idle { visibility: hidden; opacity: 0 }
+.empty #now, .filmed #now, .filmed #idle, body:not(.empty) #elsewhere { visibility: hidden; opacity: 0 }
 #cover { position: relative; width: 100%; aspect-ratio: 1 }
 #cover > * {
   position: absolute;
@@ -78,22 +78,43 @@ body:not(.small,.staged) #title.long {
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
 }
-#artist, #preview { font-size: clamp(16px, calc(var(--s) * .048), 28px); letter-spacing: -.018em; font-weight: 500; color: #ffffffb8; margin-top: 2px }
+#by, #preview { font-size: clamp(16px, calc(var(--s) * .048), 28px); letter-spacing: -.018em; font-weight: 500; color: #ffffffb8; margin-top: 2px }
+/* The artist, and which player it is on. If both don't fit in a wide window the player gets a line of its own. */
+#by { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .34em; overflow: visible; min-height: 1.28em; container: by / inline-size }
+#artist { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis }
+#artist:empty { display: none }
+#player {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  margin: -2px -5px;
+  padding: 2px 5px;
+  border-radius: 8px;
+  color: #ffffff8f;
+}
+#player:hover { color: #fff }
+#player:active { transform: scale(.97) }
+#player svg { width: .62em; height: .62em; margin-top: .12em; flex: none; opacity: .8 }
+#playerName { overflow: hidden; text-overflow: ellipsis }
 #about { color: #ffffffa8; margin-top: 6px; font-size: 14px }
 #about:empty { display: none }
 #title .note { font-weight: 480; opacity: .66 }
 #options { margin-right: -9px; color: #fffd }
 
 /* The three dots. One fixed shape: rows are dimmed, never taken away. */
-#tools {
+#tools { width: min(420px, 100vw - 24px); padding: 14px }
+#players { width: min(348px, 100vw - 24px); padding: 8px }
+#tools, #players {
   inset: auto;
   margin: 0;
-  width: min(420px, 100vw - 24px);
   max-height: calc(100vh - 20px);
   overflow: hidden auto;
   scrollbar-width: none;
   background: #141417f7;
-  padding: 14px;
   border: 0;
   color: white;
   border-radius: 20px;
@@ -140,13 +161,48 @@ body:not(.small,.staged) #title.long {
 #lyricFile { background: #ffffff16; margin-right: -2px; padding: 0 10px; justify-items: center }
 #lyricFile:hover { background: #ffffff28 }
 
+/* Every player that is open. The one that is on is white. */
+#open { display: grid; gap: 2px }
+#open button {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+  justify-items: start;
+  width: 100%;
+  height: 56px;
+  padding: 0 14px 0 10px;
+  border-radius: 12px;
+}
+#open button:active { transform: scale(.985) }
+#open .face { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; font-weight: 700 }
+#open .face:not(:has(img)) { background: #ffffff1c }
+#open img { width: 32px; height: 32px; display: block; object-fit: contain }
+#open .who { min-width: 0; width: 100%; display: grid; line-height: 1.32 }
+#open :is(b, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#open b { font-weight: 660 }
+#open :is(small, em) { font-size: 13px; font-style: normal; color: #ffffff9c }
+#open [aria-checked=true]:enabled { background: #fff; color: #141417 }
+#open [aria-checked=true]:enabled :is(small, em) { color: #141417b8 }
+#open [aria-checked=true]:enabled .face:not(:has(img)) { background: #14141718 }
+/* The one to stay with, while it is closed */
+#open :disabled { pointer-events: none }
+#open :disabled b { color: #ffffff9c }
+#open :disabled .face { opacity: .45 }
+#players .row { margin: 6px 0 0; padding: 0 12px 0 10px }
+#players .row > span { width: auto; margin-right: 6px }
+#players .value { min-width: 34px }
+#autoSays { margin: -3px 10px 8px; min-height: 36px; font-size: 13px; line-height: 18px; color: #ffffff9c }
+
 #track { -webkit-app-region: no-drag; position: relative; height: 46px; touch-action: none; cursor: pointer; border-radius: 8px }
 #dial { pointer-events: none; width: 100%; height: 100%; display: block }
-#artist { min-height: 1.28em }
+/* It says where the song is, but can't be moved */
+#track.fixed { pointer-events: none }
 #preview { display: none; gap: .55em; align-items: baseline }
 #stamp { font-weight: 700; color: white; font-size: .95em }
 #cue { overflow: hidden; text-overflow: ellipsis; font-size: .9em; color: #ffffffcf }
-#now:has(#track.over) #artist { display: none }
+#now:has(#track.over) #by { display: none }
 #now:has(#track.over) #preview { display: flex; min-height: 1.28em }
 #track.held { cursor: ew-resize }
 #track.over:not(.held)::after {
@@ -168,6 +224,8 @@ body:not(.small,.staged) #title.long {
 #keys svg { width: 53%; height: 53% }
 #keys #play svg { width: 69%; height: 69% }
 #back svg { transform: scaleX(-1) }
+/* One that a player has no use for. Between two songs that can be so for a moment, which is not worth showing. */
+#keys button:disabled { opacity: 0; pointer-events: none; transition: opacity .2s .5s }
 .playing #playShape, body:not(.playing) #pauseShape { display: none }
 #idle {
   position: absolute;
@@ -192,6 +250,17 @@ body:not(.small,.staged) #title.long {
 #idle:hover { transform: scale(1.025); background: none }
 #idle:active { transform: scale(.97) }
 #idle:disabled { cursor: default; transform: none }
+#elsewhere {
+  position: absolute;
+  top: calc(50% + max(52px, 5.4vmin));
+  left: 50%;
+  translate: -50%;
+  padding: 0 18px;
+  border-radius: 22px;
+  color: #ffffffb8;
+  font-weight: 560;
+}
+#elsewhere:active { transform: scale(.97) }
 #follow, #line {
   position: absolute;
   bottom: 24px;
@@ -226,7 +295,13 @@ body:not(.small,.staged) #title.long {
 .small:not(.solo) #bar, .short #bar { grid-column: 1 / -1 }
 .small #keys button { width: 44px }
 .small.solo:not(.short) #keys { margin-inline: min(0px, calc((var(--s) - 252px) / 2)); gap: 4px }
-.small:not(.solo) :is(#artist, #preview), .short :is(#artist, #preview) { font-size: 15px }
+.small:not(.solo) :is(#by, #preview), .short :is(#by, #preview) { font-size: 15px }
+:is(.small:not(.solo), .short, .staged) #by { flex-wrap: nowrap }
+:is(.small:not(.solo), .short, .staged) #player { max-width: 60% }
+/* Beside the keys in the smallest window there is only room for the arrow */
+@container by (max-width: 210px) {
+  #playerName { display: none }
+}
 .small:not(.solo) h1, .short h1 { font-size: 18px }
 .small #follow { bottom: calc(var(--deck) + 4px) }
 .small.full:not(.open):not(.solo) #now, .short.full:not(.open) #keys, .short.full:not(.open) #track { opacity: 0; pointer-events: none }
@@ -277,7 +352,7 @@ body:not(.small,.staged) #title.long {
 .staged:not(.small) #meta { margin: 0 }
 .staged #cover > * { border-radius: 7px }
 .staged #title { font-size: 18px }
-.staged :is(#artist, #preview) { font-size: 15px }
+.staged :is(#by, #preview) { font-size: 15px }
 .staged #window { color: white; background: #10101699; border-radius: 24px }
 .staged #about { display: none }
 .staged #line { bottom: calc(var(--deck) + 8px) }

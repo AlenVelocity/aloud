@@ -1,11 +1,13 @@
-// How loud Apple Music is, for drawing, and only while a visual is on screen. bands.rs gives its low, mid and high about 45 times
-// a second. Where that does not work, this reads the one level Windows keeps for Apple Music, about 30 times a second.
-// Ear reads that level too, for the moment a song starts or comes back after a seek.
-// No sound is recorded and no other program is looked at.
+// How loud the music app is that Aloud follows, for drawing, and only while a visual is on screen. bands.rs gives its low, mid and
+// high about 45 times a second. Where that does not work, this reads the one level Windows keeps for it, about 30 times a second.
+// Ear reads that level too, for the moment a song in Apple Music starts or comes back after a seek.
+// No sound is recorded and no other program is looked at. A browser is never listened to: that would be every page at once.
+use crate::apps::{Music, MUSIC};
 use crate::bands::BandCapture;
-use crate::{is_apple_exe, now, pids, say};
+use crate::programs::{pids, roots};
+use crate::{now, say};
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::{Relaxed, SeqCst}};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::{Relaxed, SeqCst}};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -39,20 +41,24 @@ impl Level {
     }
 }
 
-pub fn work(switch: Receiver<bool>, playing: Arc<AtomicBool>) {
+/// `who` is the place in MUSIC of the app that is followed, or past its end for any other.
+pub fn work(switch: Receiver<bool>, playing: Arc<AtomicBool>, who: Arc<AtomicUsize>) {
     unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
     let (mut on, mut told, mut bands, mut peak, mut next) = (false, None::<Level>, Bands::default(), Peak::default(), Instant::now());
+    let mut on_whom = usize::MAX;
     loop {
         if on { match switch.try_recv() { Ok(v) => on = v, Err(TryRecvError::Disconnected) => return, _ => {} } }
         else { match switch.recv() { Ok(v) => { on = v; next = Instant::now() } Err(_) => return } }
-        if !on || !playing.load(Relaxed) {
+        let i = who.load(Relaxed);
+        if i != on_whom { on_whom = i; bands = Bands::default(); peak = Peak::default() }
+        let Some(app) = MUSIC.get(i).filter(|_| on && playing.load(Relaxed)) else {
             bands.rest();
             peak = Peak::default();
             if let Some(l) = told.take() { say(l.nothing().line().0) }
             if on { std::thread::sleep(Duration::from_millis(100)); next = Instant::now() }
             continue
-        }
-        let level = bands.read(&mut peak).map(Level::Bands).unwrap_or_else(|| Level::Peak(peak.read()));
+        };
+        let level = bands.read(&mut peak, app).map(Level::Bands).unwrap_or_else(|| Level::Peak(peak.read(app)));
         let (line, sound) = level.line();
         if sound || told.is_some() { say(line) }
         told = sound.then_some(level);
@@ -70,11 +76,11 @@ impl Bands {
     fn give_up(&mut self, pid: u32, until: Instant) { self.ear = None; self.deaf = None; self.bad = Some((pid, until)) }
 
     /// None means the peak meter has to do for now.
-    fn read(&mut self, peak: &mut Peak) -> Option<[f32; 3]> {
+    fn read(&mut self, peak: &mut Peak, app: &Music) -> Option<[f32; 3]> {
         let t = Instant::now();
         if self.looked.is_none_or(|l| t - l >= LOOK) {
             self.looked = Some(t);
-            let all = pids(|n| n == "amplibraryagent.exe");
+            let all = roots(app.sound);
             if !self.pid.is_some_and(|p| all.contains(&p)) { self.pid = all.first().copied(); self.deaf = None }
         }
         if self.ear.as_ref().map(|e| e.pid) != self.pid { self.ear = None }
@@ -86,22 +92,25 @@ impl Bands {
         let Some(levels) = self.ear.as_ref()?.levels() else { self.looked = None; self.give_up(pid, t + LOOK); return None };
         if levels.iter().any(|l| *l > 0.0) { self.deaf = None; self.bad = None; return Some(levels) }
         // a quiet moment is fine. hearing nothing while Windows says there is sound is not
-        if peak.read() > 0.0 { if t - *self.deaf.get_or_insert(t) >= DEAF { self.give_up(pid, t + AGAIN) } } else { self.deaf = None }
+        if peak.read(app) > 0.0 { if t - *self.deaf.get_or_insert(t) >= DEAF { self.give_up(pid, t + AGAIN) } } else { self.deaf = None }
         // on another try, the peak meter goes on until something is heard
         if self.bad.is_some() { None } else { Some(levels) }
     }
 }
 
-/// The level Windows keeps for every program that plays something, read for Apple Music alone.
+/// Everything that can make the sound of Apple Music.
+const APPLE: [&str; 3] = ["applemusic.exe", "itunes.exe", "amplibraryagent.exe"];
+
+/// The level Windows keeps for every program that plays something, read for the ones with these names alone.
 #[derive(Default)]
 struct Peak { meters: Vec<IAudioMeterInformation>, looked: Option<Instant> }
 impl Peak {
-    fn read(&mut self) -> f32 { self.read_for(LOOK) }
+    fn read(&mut self, app: &Music) -> f32 { self.read_for(LOOK, &[app.exe, app.sound]) }
     /// Finding the meters takes up to 0.2 s, so they are kept for a while.
-    fn read_for(&mut self, keep: Duration) -> f32 {
+    fn read_for(&mut self, keep: Duration, names: &[&str]) -> f32 {
         // it can move to other speakers, or start playing after this did
         let wait = if self.meters.is_empty() { Duration::from_millis(500) } else { keep };
-        if self.looked.is_none_or(|l| l.elapsed() > wait) { self.meters = find().unwrap_or_default(); self.looked = Some(Instant::now()) }
+        if self.looked.is_none_or(|l| l.elapsed() > wait) { self.meters = find(names).unwrap_or_default(); self.looked = Some(Instant::now()) }
         let mut level = 0.0f32;
         for m in &self.meters { match unsafe { m.GetPeakValue() } { Ok(v) => level = level.max(v), Err(_) => self.looked = None } }
         level
@@ -120,13 +129,13 @@ impl Ear {
             let mut peak = Peak::default();
             loop {
                 // found while nobody listens, so they are there the moment somebody does
-                if !wanted.load(Relaxed) { peak.read_for(AGAIN); if !wanted.load(Relaxed) { std::thread::park() } }
+                if !wanted.load(Relaxed) { peak.read_for(AGAIN, &APPLE); if !wanted.load(Relaxed) { std::thread::park() } }
                 // sound that is there from the first look on may be older than that, and counts from 0
                 let (mut quiet, mut before) = (Instant::now(), f64::INFINITY);
                 while wanted.load(Relaxed) {
                     // the sound may have moved to other speakers. but not in the first second, when it is about to start
                     let keep = if quiet.elapsed() < Duration::from_millis(1200) { Duration::MAX } else { LOOK };
-                    let sound = peak.read_for(keep) > SILENCE;
+                    let sound = peak.read_for(keep, &APPLE) > SILENCE;
                     let n = now();
                     if sound {
                         if before.is_infinite() { began.store(0, SeqCst) } else if n - before > 0.02 { began.store(n.to_bits(), SeqCst) }
@@ -143,8 +152,8 @@ impl Ear {
     pub fn hears(&self) -> Option<f64> { (now() - f64::from_bits(self.last.load(SeqCst)) < 0.03).then(|| f64::from_bits(self.since.load(SeqCst))) }
 }
 
-fn find() -> Result<Vec<IAudioMeterInformation>> {
-    let ours = pids(|n| is_apple_exe(n) || n == "amplibraryagent.exe");
+fn find(names: &[&str]) -> Result<Vec<IAudioMeterInformation>> {
+    let ours = pids(|n| names.contains(&n));
     let mut out = vec![];
     if ours.is_empty() { return Ok(out) }
     unsafe {

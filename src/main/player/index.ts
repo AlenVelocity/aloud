@@ -40,6 +40,12 @@ export function startPlayer(root: string) {
         case 'art':
           events.emit('art', report)
           break
+        case 'players':
+          events.emit('players', report.list)
+          break
+        case 'icon':
+          events.emit('icon', report)
+          break
         case 'seek':
           events.emit('seek', report)
           break

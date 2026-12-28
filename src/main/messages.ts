@@ -6,6 +6,7 @@ import { validPalette } from './lighting.js'
 const maxSyncSeconds = 3
 const hasKey = (value: unknown): value is Record<string, unknown> & { key: string } =>
   object(value) && typeof value.key === 'string'
+const maxIdLength = 400
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
 // The preload types help callers. Validate again where untrusted page data reaches Electron.
@@ -35,6 +36,10 @@ export function isPageMessage(args: unknown[]): args is Message<PageMessages> {
       return hasKey(value) && validPalette(value.colors) && typeof value.reduced === 'boolean'
     case 'lyricFile':
       return hasKey(value) && (value.reset === undefined || typeof value.reset === 'boolean')
+    case 'player':
+      return typeof value === 'string' && !!value && value.length <= maxIdLength
+    case 'auto':
+      return typeof value === 'boolean'
     case 'do':
       if (!object(value)) return false
       if (value.cmd === 'seek') return hasKey(value) && finite(value.at) && Number.isInteger(value.id)

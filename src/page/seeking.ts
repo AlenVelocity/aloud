@@ -15,9 +15,16 @@ export function seeking(clock: PlaybackClock, offsetSeconds: () => number, send:
   let seekId = 0
   return {
     time: () => Math.max(0, clock.time() - offsetSeconds()),
-    seek(song: Song | null, positionSeconds: number, windows: boolean, follow: () => void) {
+    seek(
+      song: Song | null,
+      positionSeconds: number,
+      windows: boolean,
+      follow: () => void,
+      // Apple Music on Windows is the only one that can't stop between two seconds
+      whole = windows,
+    ) {
       if (!song || !Number.isFinite(positionSeconds)) return
-      const target = seekTarget(positionSeconds, song.dur, windows)
+      const target = seekTarget(positionSeconds, song.dur, whole)
       if (windows) clock.jump(target + offsetSeconds(), windowsGraceMs, windowsSoundDelayMs)
       else clock.jump(target, macGraceMs)
       follow()

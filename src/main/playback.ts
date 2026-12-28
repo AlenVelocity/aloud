@@ -10,8 +10,8 @@ import { scriptIn } from '../shared/script.js'
 import { joined } from '../shared/reading.js'
 import { createArtwork } from './artwork.js'
 import { sameSong, createPlaybackGeneration, type CurrentSong } from './recording.js'
-import type { Tell, Song } from '../shared/ipc.js'
-import type { PlayerState } from '../shared/player.js'
+import type { Tell, Song, PlaybackReport } from '../shared/ipc.js'
+import { isAppleMusic, type PlayerState } from '../shared/player.js'
 import type { Lyrics, Recording } from '../shared/lyrics.js'
 import type { Preferences } from './settings.js'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -47,7 +47,7 @@ export function createPlayback(
       else {
         blank ||= Date.now()
         if (Date.now() - blank < incompleteReportGraceMs) return
-        s = s.name ? { ...s, dur: radioDurationSeconds } : { state: 'stopped' }
+        s = s.name ? { ...s, dur: radioDurationSeconds } : { state: 'stopped', from: s.from, app: s.app }
       }
     }
     last = s
@@ -59,13 +59,17 @@ export function createPlayback(
           playback.cancel()
         }
       }
-    } else if (!sameSong(s, song))
-      take({ name: s.name!, artist: s.artist || '', album: s.album || '', dur: s.dur! })
+    } else {
+      const elsewhere = !isAppleMusic(s.from)
+      if (!sameSong(s, song))
+        take({ name: s.name!, artist: s.artist || '', album: s.album || '', dur: s.dur!, elsewhere })
+      else if (song) song.elsewhere = elsewhere
+    }
 
     const key = has && song ? song.key : null
     return { report: s, key }
   }
-  function take(next: Recording & { album: string }) {
+  function take(next: Recording & { album: string; elsewhere?: boolean }) {
     song = { ...next, key: songKey(next) }
     const me = song
     const { signal, isCurrentPlayback } = playback.begin()
@@ -81,19 +85,12 @@ export function createPlayback(
         tell('song', wire(me, !!had))
         // The first position can arrive before the cache read finishes. Repeat
         // it with the song so the renderer needn't wait for a second report.
-        if (last && sameSong(last, me))
-          tell('state', {
-            state: last.state,
-            pos: last.pos ?? 0,
-            at: last.at ?? Date.now(),
-            waiting: !!last.waiting,
-            key: me.key,
-          })
+        if (last && sameSong(last, me)) tell('state', reported(last, me.key))
         if (had) await finish(had)
         if (!isCurrentPlayback() || had?.local || had?.source === 'apple') return
         const found = await official()
         if (!isCurrentPlayback()) return
-        if (!found) later()
+        if (!found && !me.elsewhere) later()
         if (had) {
           if (found) return
           try {
@@ -138,7 +135,8 @@ export function createPlayback(
       await finish(best)
     }
     const official = async () => {
-      const got = await apple.find(me, began).catch(() => null)
+      // words that came without a name can only belong to a song that Apple Music itself is playing
+      const got = await apple.find(me, me.elsewhere ? undefined : began).catch(() => null)
       me.audio = apple.audio(me)
       if (!got || !isCurrentPlayback() || me.lyrics?.local) return false
       await settle(blend(got, me.lyrics))
@@ -197,7 +195,8 @@ export function createPlayback(
     try {
       if (reset) {
         await imported.remove(me)
-        if (me === song) take({ name: me.name, artist: me.artist, album: me.album, dur: me.dur })
+        if (me === song)
+          take({ name: me.name, artist: me.artist, album: me.album, dur: me.dur, elsewhere: me.elsewhere })
         return
       }
       const win = window()
@@ -223,6 +222,16 @@ export function createPlayback(
     }
   }
 
+  const reported = (s: PlayerState, key: string | null): PlaybackReport => ({
+    state: s.state,
+    pos: s.pos ?? 0,
+    at: s.at ?? Date.now(),
+    waiting: !!s.waiting,
+    key,
+    from: s.from ?? null,
+    app: s.app ?? null,
+    can: s.can ?? null,
+  })
   const wire = (s: CurrentSong, soon?: boolean): Song => ({
     key: s.key,
     name: s.name,
@@ -265,6 +274,7 @@ export function createPlayback(
     },
     artwork,
     wire,
+    reported,
     changeLyrics,
     addMissingReadings,
     onState,

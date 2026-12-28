@@ -2,6 +2,7 @@ import type { Settings } from '../shared/ipc.js'
 import type { LookId } from '../stage/looks/types.js'
 import { LOOKS } from '../stage/looks/index.js'
 import { MODES, type Mode } from '../shared/reading.js'
+import { object } from './lyrics/values.js'
 
 const ids = new Set<string>(LOOKS.map((l) => l.id))
 const pictures = new Set<string>(LOOKS.filter((l) => l.kind !== 'words').map((l) => l.id))
@@ -15,6 +16,10 @@ export const valid = {
 export interface Preferences extends Omit<Settings, 'sync'> {
   shift: number
   nudge: Record<string, number>
+  /** The player to stay with. Without one, Aloud goes to the music app that starts last. */
+  stay: { id: string; app: string } | null
+  /** The id of the last player a song came from. */
+  last: string
   bounds: Electron.Rectangle | null
   shortcut: string
 }
@@ -51,6 +56,10 @@ function rectangle(value: unknown): value is Electron.Rectangle {
     [value.width, value.height, value.x, value.y].every(Number.isFinite)
   )
 }
+const player = (value: unknown) =>
+  object(value) && typeof value.id === 'string' && value.id && typeof value.app === 'string'
+    ? { id: value.id, app: value.app }
+    : null
 export function preferences(input: unknown): Preferences {
   const raw: Record<string, unknown> =
     input && typeof input === 'object' ? Object.fromEntries(Object.entries(input)) : {}
@@ -66,6 +75,8 @@ export function preferences(input: unknown): Preferences {
     lighting: raw.lighting === true,
     full: raw.full === true,
     nudge,
+    stay: player(raw.stay),
+    last: typeof raw.last === 'string' ? raw.last : '',
     bounds: rectangle(raw.bounds) ? raw.bounds : null,
     shortcut: typeof raw.shortcut === 'string' ? raw.shortcut : 'Ctrl+Alt+L',
   }

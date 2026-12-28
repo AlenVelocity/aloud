@@ -3,7 +3,8 @@ import type { LookId } from '../stage/looks/types.js'
 
 export interface DialOptions {
   clock: { time(): number }
-  info(): { song: Song | null; windows: boolean; nudge: number; sync: number; wild: number }
+  /** whole: the player can only be moved to whole seconds. */
+  info(): { song: Song | null; whole: boolean; nudge: number; sync: number; wild: number }
   seek(positionSeconds: number): void
   wake(): void
   cueAt(positionSeconds: number): string

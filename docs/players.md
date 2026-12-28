@@ -1,11 +1,11 @@
-# How Aloud follows Apple Music
+# How Aloud follows a player
 
 [Guide](README.md) / [Desktop](desktop.md) / Native players and lighting / [Words and timing](words.md)
 
-Apple Music plays the recording. Aloud needs three different answers from it.
+Another app plays the recording. On a Mac that is Apple Music, on Windows it can be any player that Windows’ own media controls show. Aloud needs three different answers from it.
 
 - **What is playing, and where?** Both helpers report the track and a timestamped position. This is enough for the lyric clock, including on a Mac with no audio capture.
-- **Did the player move when I dragged the dial?** macOS exposes a writable position. On Windows, setting the position can appear to succeed while the recording keeps playing at the old position. Aloud moves a specific control in the Apple Music window and checks the result.
+- **Did the player move when I dragged the dial?** macOS exposes a writable position. Most Windows players accept a position through the media controls. Apple Music there can appear to accept one while the recording keeps playing at the old position, so Aloud moves a specific control in its window and checks the result.
 - **How hard did the beat hit?** Six looks can ask Windows for live levels. Losing this input changes the texture of the movement. The words still keep time.
 
 The [room lights](#how-signalrgb-follows-the-score) use a fourth path. They follow the score in Electron’s main process, so they work with the window hidden and the audio meter off.
@@ -22,6 +22,10 @@ One JSON object occupies each line of the [player protocol](../players/README.md
 | --- | --- | --- |
 | Helper → main | `{"type":"state","state":"playing","name":"Example","artist":"A","album":"B","dur":180,"pos":12.4,"at":1766650000123}` | Position and duration are seconds. `at` is the Unix millisecond instant at which the position applies. |
 | Helper → main | `art` with `name`, `artist`, `data` | Base64 image, asynchronous to the state stream. |
+| Windows → main | `from`, `app` and `can` in a `state` | The player’s id and name, and whether it can be moved, moved only to whole seconds, or skipped. |
+| Windows → main | `players` with `list`, `icon` with `id`, `size`, `data` | Everything that is open, for the picker, and the picture of each. |
+| Main → Windows | `{"cmd":"follow","stay":null,"last":null}` | Which player to stay with, if any. Sent to every helper that starts. |
+| Main → Windows | `{"cmd":"turn","to":"id"}` | Go to this player, and move the music there. |
 | Windows → main | `"waiting":true` in a `state` | The song says it plays but can’t be heard yet. `pos` stands still until it can. |
 | Main → helper | `{"cmd":"toggle"}`, `next`, `back`, `open` | Playback commands and an explicit launch request. |
 | Main → helper | `{"cmd":"seek","at":49,"id":7,"name":"Example","dur":180}` | Here `at` means **seconds into the song**. The Mac reads the target, Windows also uses the identity checks. |
@@ -33,7 +37,7 @@ A position without a timestamp would drift with the time spent reading metadata,
 
 Both helpers normally check every 250 ms during playback, 500 ms on pause and one second otherwise. Windows checks every 15 ms while it listens for a start. Notifications can wake them sooner. Playing states go out on each check. Other states are sent on a change to state, title, artist or position, plus a heartbeat after five seconds. Album and duration alone do not force a paused update. Closing stdin ends either helper.
 
-The bridge parses stdout with Node’s `readline`, ignores JSON syntax errors and dispatches by `type` on an `EventEmitter`. It trusts the helper’s schema. Stderr becomes `trouble`. A shared guard handles the child’s error and exit events once. Restarts begin at 500 ms, double to 15 s and reset after a run longer than 20 s. Before any child has produced parseable output, a failure also emits the synthetic state `broken`. The `spoke` flag survives restarts, so a later crash can leave the last state visible during recovery. Commands sent during downtime are dropped. [Main](../src/main/main.ts) reissues an active meter request on restart. Shutdown sets `over`, ends stdin and kills the child, suppressing retries.
+The bridge parses stdout with Node’s `readline`, ignores JSON syntax errors and dispatches by `type` on an `EventEmitter`. It trusts the helper’s schema. Stderr becomes `trouble`. A shared guard handles the child’s error and exit events once. Restarts begin at 500 ms, double to 15 s and reset after a run longer than 20 s. Before any child has produced parseable output, a failure also emits the synthetic state `broken`. The `spoke` flag survives restarts, so a later crash can leave the last state visible during recovery. Commands sent during downtime are dropped. [Main](../src/main/main.ts) repeats which player to stay with and reissues an active meter request on restart. Shutdown sets `over`, ends stdin and kills the child, suppressing retries.
 
 ## Two ways to recognise a song on macOS
 
@@ -49,18 +53,26 @@ The transport calls are `playpause`, `nextTrack`, `backTrack` and a write to `pl
 
 ## Choosing a session on Windows
 
-[The Rust entry point](../players/windows/src/main.rs) initialises multithreaded WinRT and requests the Global System Media Transport Controls session manager. A browser or another media app may be the system’s current session. Aloud enumerates sessions, keeps application IDs containing `applemusic` or `itunes` case-insensitively, and prefers a playing match over the first match. This is a name heuristic. The documented Windows target is the Store version of Apple Music.
+[The Rust entry point](../players/windows/src/main.rs) initialises multithreaded WinRT and requests the Global System Media Transport Controls session manager. Windows has its own idea of a current session, which can be a browser tab or a video call. Aloud lists every session and chooses for itself in [`apps.rs`](../players/windows/src/apps.rs).
 
-- Without a matching session, a Tool Help process snapshot distinguishes Apple Music or iTunes running with nothing selected (`stopped`) from neither running (`closed`). A toggle with Apple Music already open but no session brings it forward. `open` uses Explorer’s AppsFolder route, with a Store product link when the package folder appears absent.
+A table names the apps that are only there for music, such as Apple Music, Spotify and TIDAL, and how their application IDs begin. **Whatever they play is a song, so they are followed without asking.** The one that started last wins. A stop shorter than 1.5 s counts as the space between two songs, so it neither gives the place away nor makes a new start. Music videos are passed over. Everything else, browsers above all, is offered in the list and followed only if somebody chooses it. A choice holds until a music app starts after it, so an app that simply went on playing doesn't take it back. With auto-switch off there is one player to stay with, which comes before all of this for as long as it is open.
+
+Choosing a player moves the music. The new one is asked to play first, and only if it accepts is the old one paused, so a player that can't start doesn't leave silence. With nothing playing, only the view changes. An app that starts by itself never pauses another.
+
+[`roster.rs`](../players/windows/src/roster.rs) keeps that list on a thread of its own, once a second. [`shell.rs`](../players/windows/src/shell.rs) asks the Start menu for names and icons. What the players in the list are playing goes to the window and nowhere else. Only the song that is followed is looked up.
+
+- Without a session to follow, one Tool Help process snapshot a second distinguishes a music app running with nothing selected (`stopped`) from none running (`closed`). If several are running, the one to stay with comes first, then the one that was followed last. A toggle with a music app already open but no session brings it forward. `open` uses Explorer’s AppsFolder route for the player to stay with, the last one a song came from, or the first music app that is installed.
 - Media, playback and timeline events wake the main loop via a Rust channel. The loop waits 15 ms after a change and drains queued events so a burst can share one read. Commands, seek completions and stdin closure travel on the same channel. Slow slider operations and metering have their own threads.
 - `Changing` and `Opened` reuse the last known playback state when available. A newly opened session defaults to paused. An empty title yields stopped. A failed session read retries in 200 ms.
-- If artist is empty, use album artist. [`part`](../players/windows/src/hand.rs) splits the first spaced em dash in `Artist — Album` when album is absent. With an explicit album it removes only a matching suffix. An artist name containing that separator is ambiguous.
+- If artist is empty, use album artist. For Apple Music, [`part`](../players/windows/src/hand.rs) splits the first spaced em dash in `Artist — Album` when album is absent. With an explicit album it removes only a matching suffix. An artist name containing that separator is ambiguous.
 - Duration is timeline end minus start. Position is also relative to start. A missing or nonpositive rate defaults to 1. The helper bounds its estimated position by the duration when known.
 - The thumbnail arrives as bytes from a WinRT stream. Identical bytes during the first 2.5 s of waiting might be the previous cover, so Aloud waits before accepting them. This also delays legitimate same-album repeats. Read errors give up after six seconds of waiting. An empty successful read follows a separate retry path.
 
 The helpers use title and artist for several local decisions. Main also compares duration within one second when identifying a track. Its artwork receiver checks title and whether a sharp cover already exists. None of these is a catalogue ID. Two recordings with the same name can challenge the handoff.
 
 ## Recovering the fraction of a second
+
+This section is about Apple Music. The other players are in [`plain.rs`](../players/windows/src/plain.rs). They give a position and the moment it was written down, both to a fraction of a second, and Aloud adds the time that has passed since. The rest of that file is for players that leave something out: a new title that arrives before its position, a pause without a new position, a missing timestamp, or whole seconds.
 
 [`Hand::at`](../players/windows/src/hand.rs) is the most consequential piece of Windows-specific timing. The source records Apple Music reporting a **floored whole second about every 1.026 s** on the measured system. Reading the same value four times a second gives four copies of the same observation. Treating each copy as new would keep pulling the display backwards.
 
@@ -93,6 +105,8 @@ A song that follows by itself is already playing when its name arrives, so it st
 
 ## A seek from 41.9 to 49 seconds
 
+This too is about Apple Music. The other players are asked through the standard position call when they say they support it, with fractions of a second. Aloud then waits up to three seconds for the reported position to follow. If a player says it can’t be moved, the timeline shows the position and doesn’t take the pointer.
+
 The comment in [`seek.rs`](../players/windows/src/seek.rs) records the reason for UI Automation. Apple Music reported `IsPlaybackPositionEnabled = false`, yet the standard call could report success without moving playback. The slider worked even with the window minimised.
 
 The same automation call would also give Apple Music the keyboard, which brings the taskbar over an Aloud in full screen. `SetAutoSetFocus(false)` in the worker prevents that.
@@ -112,13 +126,13 @@ Main’s timeout is **3.5 s**, earlier than the helper’s six-second limit. A f
 
 ### The Windows meter
 
-[`meter.rs`](../players/windows/src/meter.rs) looks for `AMPLibraryAgent.exe` every three seconds. [`bands.rs`](../players/windows/src/bands.rs) opens WASAPI process loopback for the selected PID and its children. It requests shared, event-driven, 48 kHz stereo float samples with a 20 ms buffer. The raw samples pass through memory in the helper. The helper sends only numbers to Electron. This path needs neither a microphone nor a recording of the whole desktop.
+[`meter.rs`](../players/windows/src/meter.rs) looks for the program that makes the sound every three seconds: `AMPLibraryAgent.exe` for Apple Music, the app’s own main process for the others. Players that aren’t in the table of music apps are never listened to. [`bands.rs`](../players/windows/src/bands.rs) opens WASAPI process loopback for the selected PID and its children. It requests shared, event-driven, 48 kHz stereo float samples with a 20 ms buffer. The raw samples pass through memory in the helper. The helper sends only numbers to Electron. This path needs neither a microphone nor a recording of the whole desktop.
 
 1. Average left and right, replace non-finite values with zero and feed each sample into three pairs of second-order Butterworth high-pass and low-pass filters. Their ranges are 30–150 Hz, 150–2,000 Hz and 2,000–10,000 Hz. Opposite-phase stereo content can cancel in the mono average.
 2. Compute each band’s root mean square amplitude over 800 frames, giving 60 updates per second. Smooth rises with a 15 ms time constant and falls with 180 ms. Silent packets and 50 ms waits without samples feed zeros through the same filters.
 3. Publish the three floats as atomic bit patterns. A separate thread reads them about every 22 ms, limits them to 0–1, rounds to four decimals and sends the largest as `value`. The visual only needs the latest levels. There is no audio queue to drain across the process boundary.
 
-If process capture fails, `IAudioMeterInformation` provides a peak per matching Apple Music, iTunes or library-agent session across active render devices. The maximum goes out roughly every 33 ms to three decimals. Two seconds of silent bands while a peak is present triggers a 30 s retry delay, as does failure to start capture. An ended capture thread gets a shorter retry. True silence alone is valid.
+If process capture fails, `IAudioMeterInformation` provides a peak per session of the followed app across active render devices. The maximum goes out roughly every 33 ms to three decimals. Two seconds of silent bands while a peak is present triggers a 30 s retry delay, as does failure to start capture. An ended capture thread gets a shorter retry. True silence alone is valid.
 
 These three filter pairs give inexpensive amplitude envelopes. An FFT would support finer spectral effects at the cost of choosing a window, overlap and frequency bins. The peak fallback loses frequency separation but can still drive a pulse.
 
@@ -172,12 +186,12 @@ Sending cues lets SignalRGB interpolate at its own cadence and map one continuou
 | --- | --- |
 | Rebuild the Mac helper | On macOS, `npm run player:mac` invokes [build.sh](../players/mac/build.sh). Optimised Swift 5 mode targets macOS 13 for arm64 and x86_64. `lipo` merges the slices and `codesign -s -` applies an ad hoc signature. The standard Mac release packages the arm64 Electron app. |
 | Rebuild the Windows helper | On x64 Windows with Rust and Visual Studio C++ tools, `npm run player:windows` runs [the build wrapper](../tools/player-windows.mts). It statically links the C runtime, remaps local paths and copies the release binary. [Cargo.toml](../players/windows/Cargo.toml) selects Rust 2021, Windows bindings, JSON, size optimisation, LTO, stripped symbols and abort on panic. |
-| Exercise platform-independent timing | From the project root on a Unix shell, run `scratch=$(mktemp -d)` then `rustc --edition=2021 --test players/windows/src/hand.rs -o "$scratch/hand" && "$scratch/hand"`. The 18 tests include recorded report sequences, paused and running seeks, metadata parsing and base64. |
+| Exercise platform-independent timing | From the project root on a Unix shell, run `scratch=$(mktemp -d)` then `rustc --edition=2021 --test players/windows/src/hand.rs -o "$scratch/hand" && "$scratch/hand"`. The 18 tests include recorded report sequences, paused and running seeks, metadata parsing and base64. `apps.rs` and `plain.rs` need no Windows either. |
 | Exercise the native filters and message formatting | On Windows, `cargo test --manifest-path players/windows/Cargo.toml` also includes tests for tones at 70, 600 and 5,000 Hz, decay to silence and serialised levels. |
 | Check the JavaScript side | Run `npm run build && node --test .compiled/test/clock.test.mjs .compiled/test/seeking.test.mjs .compiled/test/looks.test.mjs .compiled/test/lighting.test.mjs`. [Lighting tests](../test/lighting.test.mts) run the actual inline script in a Node VM with simulated canvas and time. They exercise fallback and fade without a real device. |
 
 For a Windows report that a track is missing, start with [the raw diagnostic](../WINDOWS.md#if-something-is-off). `player-windows.exe --raw` prints **all** media sessions once per second, including ignored ones. Check the application ID, reported time and age, end time, title and artist before investigating lyric matching. The raw output can contain private media titles. In normal mode the executable prints only the protocol. A named track with no duration can eventually get main’s provisional 600 s duration, which makes matching by length unreliable.
 
-To isolate UI behaviour, [`pretend.mts`](../tools/pretend.mts) accepts a JSON array of tracks and serves commands on `127.0.0.1:9444`. It models playback and seeking, but emits neither Windows seek acknowledgements nor real levels. The portable tests and simulator cannot verify a particular Music build’s Automation permission, slider ID, loopback support or the device layout in SignalRGB. Those require the corresponding host.
+To isolate UI behaviour, [`pretend.mts`](../tools/pretend.mts) accepts a JSON array of tracks and serves commands on `127.0.0.1:9444`. Tracks with an `app` are spread over several players to choose from. It models playback and seeking, but emits no real levels. The portable tests and simulator cannot verify a particular Music build’s Automation permission, slider ID, loopback support or the device layout in SignalRGB. Those require the corresponding host.
 
 [Continue with words and timing](words.md) / [Guide](README.md)

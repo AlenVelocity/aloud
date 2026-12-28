@@ -2,13 +2,13 @@
 
 # Aloud
 
-Aloud shows the lyrics to whatever Apple Music is playing, on Mac and Windows. They light up as they’re sung, in colours from the album cover. [Try the looks in your browser](https://aloud.alen.is).
+Aloud shows the lyrics to the song you’re playing, in Apple Music on a Mac and in Apple Music, Spotify and other players on Windows. It plays nothing itself. The words light up as they’re sung, in colours from the album cover. [Try the looks in your browser](https://aloud.alen.is).
 
 ![Eight looks: Prism, Dive, Stretch, Liquid, Trails, Paper, Coil and Dust, in English, Korean, Japanese and Arabic](docs/looks.jpg)
 
 ## Get it
 
-You need the Apple Music app. Aloud doesn’t update itself, so look for new versions on the [releases page](https://github.com/AlenVelocity/aloud/releases/latest).
+You need a music app: Apple Music on a Mac, any that Windows knows about on a PC. Aloud doesn’t update itself, so look for new versions on the [releases page](https://github.com/AlenVelocity/aloud/releases/latest).
 
 **On a Mac** with Apple silicon and macOS 13 or later, run this in Terminal:
 
@@ -20,11 +20,11 @@ curl -fsSL https://aloud.alen.is/install.sh | sh
 
 You can also download `Aloud-x.y.z-mac-arm64.zip` yourself, unzip it and move Aloud to Applications. macOS blocks it the first time, because it isn’t signed with an Apple developer account. Open it once, then go to System Settings, Privacy & Security, scroll down to Aloud and press **Open Anyway**.
 
-**On Windows**, 64-bit, get [Apple Music from the Microsoft Store](https://apps.microsoft.com/detail/9pfhdd62mxs1), download `Aloud-x.y.z-windows-x64.zip`, unzip the whole folder somewhere it can stay and run `Aloud.exe`. It isn’t signed either, so Windows may warn you. Press **More info**, then **Run anyway**. [WINDOWS.md](WINDOWS.md) has the rest, including what to do if the words are late.
+**On Windows**, 64-bit, download `Aloud-x.y.z-windows-x64.zip`, unzip the whole folder somewhere it can stay and run `Aloud.exe`. It isn’t signed either, so Windows may warn you. Press **More info**, then **Run anyway**. [WINDOWS.md](WINDOWS.md) has the rest, including what to do if the words are late.
 
 ### Build it yourself
 
-You need [Node](https://nodejs.org) 24. The small programs that read the music app are in the repository already, so there is nothing to compile.
+You need [Node](https://nodejs.org) 24. The small programs that read the players are in the repository already, so there is nothing to compile.
 
 ```sh
 git clone https://github.com/AlenVelocity/aloud.git
@@ -34,6 +34,18 @@ npm run pack
 ```
 
 That makes `dist/Aloud-darwin-arm64/Aloud.app` on a Mac and `dist\Aloud-win32-x64\Aloud.exe` on Windows. A copy you built on your own Mac opens without the warning. On an Intel Mac this is the only way to get one, and nobody has tried it there yet. `npm start` runs Aloud without packing it.
+
+## Players
+
+On Windows, the name beside the artist is the player the song comes from. Press it to see everything that is open.
+
+- Choose another one and the music goes along: the one that was playing stops, and the new one goes on with the song it has. If nothing is playing, nothing starts.
+- **Auto-switch** goes to a music app as soon as you start it. It knows Apple Music, Spotify, iTunes, TIDAL, Deezer, Amazon Music, Qobuz, YouTube Music, foobar2000, MusicBee, Media Player and a few more. Turn it off and Aloud stays with the player that is on until you choose another.
+- Browsers and other apps are in the list too, but Aloud only goes to one if you choose it, because a browser plays all sorts of things.
+
+Play, skip and the timeline work on the player you see. Buttons it has no use for are hidden. A player has to show up in Windows’ own media controls, next to the volume, or Aloud can’t see it either.
+
+On a Mac Aloud follows Apple Music.
 
 ## Keys
 
@@ -45,6 +57,7 @@ That makes `dist/Aloud-darwin-arm64/Aloud.app` on a Mac and `dist\Aloud-win32-x6
 | , and . | words earlier or later by 0.1 s, remembered for that recording |
 | r | romaji: off, below the original, or on its own |
 | l | open the menu |
+| p | choose a player, on Windows |
 | m, shift+m | next or previous look |
 | k | switch to the Lyrics page, or back |
 | v | switch to one of the picture looks, or back |
@@ -90,7 +103,7 @@ Words in brackets are a second singer, in lyrics and in titles. Aloud drops the 
 
 Aloud uses word times where available. If the source only marks a line or bunches words at the end, the line lights together. A measured end lets Aloud hold a syllable. With reduced motion on, every look shows the settled line and nothing travels.
 
-**Every song**, on Windows, moves the words of every song, for speakers or headphones that lag. To the right is later. **This song** moves just the current recording. Windows seeks snap to the nearest available whole second.
+**Every song**, on Windows, moves the words of every song, for speakers or headphones that lag. To the right is later. **This song** moves just the current recording. Apple Music on Windows can only be moved to whole seconds, so the timeline snaps to them.
 
 Aloud shows cached lyrics immediately. It rechecks older timing formats and revisits timed entries after two weeks, keeping the cached copy if the new result loses word coverage or differs substantially in wording. Imported timings stay local and take priority.
 
@@ -98,7 +111,7 @@ For a recording with better timings on disk, choose **Use a file…** in the men
 
 ## Sound
 
-Dust, Melt, Sleeve, Iris, Slipstream and Silk move with the music on Windows. The other looks follow the singing alone. While one of the six is on screen and a song is playing, Aloud’s helper listens to the sound Apple Music is making and works out how loud the low, middle and high parts are. The sound stays in memory for that moment. It is never saved or sent, and no other app and no microphone is listened to. If Windows doesn’t allow it, Aloud uses the single level Windows keeps for Apple Music.
+Dust, Melt, Sleeve, Iris, Slipstream and Silk move with the music on Windows. The other looks follow the singing alone. While one of the six is on screen and a song is playing, Aloud’s helper listens to the sound the music app is making and works out how loud the low, middle and high parts are. The sound stays in memory for that moment. It is never saved or sent, and no other app and no microphone is listened to. Browsers and apps that aren’t for music are never listened to, even when you choose one. If Windows doesn’t allow it, Aloud uses the single level Windows keeps for the music app.
 
 On a Mac every look follows the song’s clock and its words.
 
@@ -114,7 +127,7 @@ Lighting starts off. When enabled, Aloud sends colours and motion values to the 
 
 Use Node 24. Run `npm ci`, then `npm start`. `npm run build` compiles TypeScript into `.compiled/` and stages the assets. Start, test and package commands run it automatically. `npm run typecheck` checks the app, browser, tools, tests and lighting effect. `npm run watch` rebuilds during development. `npm test` runs the tests. `npm run pack` makes the app in `dist/`. `npm run release` makes both apps, the two files to hand out and their checksums.
 
-- `players/` reads the music app, with one program for Mac and one for Windows. [players/README.md](players/README.md)
+- `players/` reads the players, with one program for Mac and one for Windows. [players/README.md](players/README.md)
 - `src/main/` finds lyrics, spells them out, keeps settings, owns the window.
 - `src/shared/` owns the clock, messages, languages and timing. The app and the page both use it.
 - `src/page/` keeps time and holds the controls.
@@ -126,7 +139,7 @@ Use Node 24. Run `npm ci`, then `npm start`. `npm run build` compiles TypeScript
 
 Apple Music keeps the lyrics it has shown in a cache on this computer. Aloud looks there first and only reads. It doesn’t sign in to anything or ask Apple for lyrics. Apple’s lyrics often time a whole line at once. If [LRCLIB](https://lrclib.net) has word times for the same line, Aloud uses Apple’s words with those times.
 
-If the song isn’t in the cache, the words come from LRCLIB. The bottom of the menu says which one you are reading. The cache is not a public interface, so an Apple Music update can break this. Aloud then carries on with LRCLIB. On Windows, Apple Music may only save a song’s lyrics once its own lyrics panel has been open.
+It looks there for a song from any player, so one you have had on in Apple Music has Apple’s words in Spotify too. If the song isn’t in the cache, the words come from LRCLIB. The bottom of the menu says which one you are reading. The cache is not a public interface, so an Apple Music update can break this. Aloud then carries on with LRCLIB. On Windows, Apple Music may only save a song’s lyrics once its own lyrics panel has been open.
 
 Lyrics are kept in the app’s own data folder and nowhere else. Aloud sends LRCLIB and Apple’s public search the song’s name and artist, and nothing about you. If a song from Korea, Japan, China or somewhere else is filed in English, it also asks Apple’s shop there what the song is called.
 

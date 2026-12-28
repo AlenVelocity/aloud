@@ -1,8 +1,8 @@
-// Moving to another place in the song. Windows has a call for this, but Apple Music says it can't be used
+// Moving to another place in the song. Windows has a call for this, and other players do as it says. But Apple Music says it can't be used
 // (IsPlaybackPositionEnabled is false), answers "done" to it anyway, and stays where it is. Its own position
 // slider does work, also while its window is minimised, so that one is set through UI Automation.
-// The slider only knows whole seconds and drops the rest, so the place is always a whole second.
-// This runs on its own thread, because Apple Music may be slow to answer.
+// The slider only knows whole seconds and drops the rest, so in Apple Music the place is always a whole second.
+// This runs on its own thread, because a player may be slow to answer.
 use crate::{is_apple_exe, now, pids, session_song, status, Status, Woke};
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::Duration;
@@ -12,7 +12,7 @@ use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPRO
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 
-pub struct Job { pub turn: u64, pub at: f64, pub name: Option<String>, pub dur: Option<f64>, pub session: Session }
+pub struct Job { pub turn: u64, pub apple: bool, pub at: f64, pub name: Option<String>, pub dur: Option<f64>, pub session: Session }
 
 pub fn work(jobs: Receiver<Job>, tell: Sender<Woke>) {
     unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
@@ -22,6 +22,10 @@ pub fn work(jobs: Receiver<Job>, tell: Sender<Woke>) {
     while let Ok(mut job) = jobs.recv() {
         // only the last of several matters. the ones before it have been answered already
         while let Ok(j) = jobs.try_recv() { job = j }
+        if !job.apple {
+            if tell.send(Woke::Sought { turn: job.turn, at: job.at, when: ask(&job) }).is_err() { return }
+            continue
+        }
         if let Some(dur) = same(&job) { job.at = if job.at.round() < dur { job.at.round() } else { job.at.floor() } }
         if ui.is_none() { ui = start().ok() }
         let done = ui.as_ref().and_then(|u| slide(u, &mut kept, &job)).or_else(|| ask(&job));
@@ -86,7 +90,7 @@ fn slide(u: &IUIAutomation, kept: &mut Option<IUIAutomationRangeValuePattern>, j
     }
 }
 
-/// The way Windows means it to be done, for the day Apple Music allows it.
+/// The way Windows means it to be done. Apple Music is asked too, for the day it allows it.
 fn ask(job: &Job) -> Option<f64> {
     same(job)?;
     if !job.session.GetPlaybackInfo().ok()?.Controls().ok()?.IsPlaybackPositionEnabled().ok()? { return None }
@@ -97,7 +101,8 @@ fn ask(job: &Job) -> Option<f64> {
 // for a tenth of a second after it is set, the old place shows once more. so it has to stay
 fn arrived(job: &Job, set: f64, read: impl Fn() -> Option<f64>) -> Option<f64> {
     let mut stayed = 0;
-    while now() - set < 1.5 {
+    // Apple Music's slider moves at once. another player may have to load that part before it says anything
+    while now() - set < if job.apple { 1.5 } else { 3.0 } {
         std::thread::sleep(Duration::from_millis(50));
         let (v, gone) = (read()?, now() - set);
         stayed = if v > job.at - 1.1 && v < job.at + gone + 1.1 { stayed + 1 } else { 0 };

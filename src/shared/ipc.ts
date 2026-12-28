@@ -1,7 +1,7 @@
 import type { LookId } from '../stage/looks/types.js'
 import type { Mode } from './reading.js'
 import type { Lyrics, Recording } from './lyrics.js'
-import type { PlaybackState, Level, Transport } from './player.js'
+import type { Can, PlaybackState, Level, OpenPlayer, Transport } from './player.js'
 
 export interface Settings {
   /** Seconds every song's words are moved by, for sound that reaches the ears late. */
@@ -23,9 +23,26 @@ export interface Song extends Recording {
   lyrics: Lyrics | null
   soon?: boolean
 }
+export interface ListedPlayer extends OpenPlayer {
+  /** A data URL. */
+  icon: string | null
+}
+export interface PlaybackReport {
+  state: PlaybackState
+  pos: number
+  at: number
+  waiting: boolean
+  key: string | null
+  /** The player it comes from. null on a Mac, where that is always Apple Music. */
+  from: string | null
+  app: string | null
+  can: Can | null
+}
 export interface MainMessages {
   hello: Settings & { mac: boolean; quiet: boolean }
-  state: { state: PlaybackState; pos: number; at: number; waiting: boolean; key: string | null }
+  state: PlaybackReport
+  /** stay: the one it stays with, or null while it goes to whichever music app starts. */
+  players: { stay: { id: string; app: string; icon: string | null } | null; list: ListedPlayer[] }
   seekFailed: { key: string; id: number; state?: PlaybackState; pos: number; at: number }
   song: Song
   lyrics: Song
@@ -37,6 +54,10 @@ export interface MainMessages {
 export interface PageMessages extends Omit<Settings, 'full'> {
   ready: void
   do: Transport | { cmd: 'seek'; key: string; at: number; id: number }
+  /** The id of the one to turn to. What is playing goes along. */
+  player: string
+  /** Whether to go to a music app when it starts, or to stay with the one that is on. */
+  auto: boolean
   nudge: { key: string; by: number }
   meter: boolean
   palette: { key: string; colors: string; reduced: boolean }

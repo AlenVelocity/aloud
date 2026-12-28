@@ -1,7 +1,7 @@
 import { element as $ } from './dom.js'
 import type { MainMessages, Song } from '../shared/ipc.js'
 import type { ControlOptions } from './controls-types.js'
-import type { PlaybackState } from '../shared/player.js'
+import type { Can, PlaybackState } from '../shared/player.js'
 
 const hideAfterMs = 2500
 const messageMs = 1100
@@ -9,6 +9,7 @@ const seekStepSeconds = 5
 // Playback, the keys, and when all of it steps out of the way.
 import { makeDial } from './dial.js'
 import { makePanel } from './panel.js'
+import { makePlayers } from './players.js'
 
 const IN = 'M4 10V4h6m4 16h6v-6M4 4l6 6m4 4 6 6'
 const OUT = 'M10 4v6H4m16 4h-6v6M4 4l6 6m4 4 6 6'
@@ -28,7 +29,8 @@ export function makeControls({
   let timer = 0,
     noteTimer = 0,
     full = false,
-    open = false
+    open = false,
+    can: Can | null = null
   const body = document.body.classList
   function show(v: boolean) {
     if (open === v) return
@@ -45,6 +47,7 @@ export function makeControls({
         dial.held ||
         panel.held ||
         panel.open ||
+        players.open ||
         document.querySelector('button:hover, #track:hover, :focus-visible')
       )
         wake()
@@ -61,12 +64,13 @@ export function makeControls({
     choose: looks.choose,
     audition: looks.audition,
   })
+  const players = makePlayers({ say, wake })
   for (const event of ['pointermove', 'pointerdown', 'focusin', 'wheel'])
     addEventListener(event, wake, { passive: true })
   const act = {
     play: () => say('do', { cmd: 'toggle' }),
-    next: () => say('do', { cmd: 'next' }),
-    back: () => say('do', { cmd: 'back' }),
+    next: () => can?.next !== false && say('do', { cmd: 'next' }),
+    back: () => can?.back !== false && say('do', { cmd: 'back' }),
     full: () => say('full'),
     close: () => say('close'),
     min: () => say('min'),
@@ -82,7 +86,7 @@ export function makeControls({
     wake()
     const { song, nudge } = info()
     if (e.key === 'Escape' && dial.held) dial.cancel()
-    else if (e.key === 'Escape' && panel.open) return
+    else if (e.key === 'Escape' && (panel.open || players.open)) return
     else if (e.key === 'Escape' && !$('follow').hidden) follow()
     else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) act.play()
     else if (e.key === 'ArrowRight') e.shiftKey ? act.next() : song && seek(clock.time() + seekStepSeconds)
@@ -99,6 +103,7 @@ export function makeControls({
     else if (e.key === ',') setNudge(nudge - 0.1)
     else if (e.key === 'f' || (e.key === 'Escape' && full)) act.full()
     else if (e.key === 'l' && !e.repeat && song) $('options').click()
+    else if (e.key === 'p' && !e.repeat) players.toggle()
     else if (e.key === 'v' && !e.repeat) looks.visual()
     else if (e.key === 'm') looks.step(e.shiftKey ? -1 : 1)
     else if (e.key === 'M') looks.step(-1)
@@ -111,7 +116,7 @@ export function makeControls({
     e.preventDefault()
   })
   function note(t: string) {
-    if (panel.open) return
+    if (panel.open || players.open) return
     $('line').textContent = t
     $('line').classList.add('show')
     clearTimeout(noteTimer)
@@ -119,6 +124,7 @@ export function makeControls({
   }
   return {
     panel,
+    players,
     get open() {
       return open
     },
@@ -128,6 +134,7 @@ export function makeControls({
     tick(dt: number) {
       dial.tick(dt)
       panel.tick(dt)
+      players.tick(dt)
     },
     note,
     hello(h: MainMessages['hello']) {
@@ -145,6 +152,15 @@ export function makeControls({
     state(s: PlaybackState) {
       body.toggle('playing', s === 'playing')
       $('play').setAttribute('aria-label', s === 'playing' ? 'Pause' : 'Play')
+    },
+    /** What the player that is on allows. null is everything. */
+    allow(next: Can | null) {
+      can = next
+      dial.fix(can?.seek === false)
+      for (const id of ['next', 'back'] as const) {
+        const key = $(id)
+        if (key instanceof HTMLButtonElement) key.disabled = can?.[id] === false
+      }
     },
     song(s: Song | null) {
       dial.song(s)

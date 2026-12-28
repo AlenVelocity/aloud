@@ -5,7 +5,7 @@ import { searchCatalogue } from './lyrics/index.js'
 import { alike, key } from '../shared/text.js'
 import type { Tell } from '../shared/ipc.js'
 import type { CurrentSong } from './recording.js'
-import type { Artwork } from '../shared/player.js'
+import type { Artwork, PlayerIcon } from '../shared/player.js'
 
 export function createArtwork(covers: string, current: () => CurrentSong | null, tell: Tell) {
   const cover = (s: CurrentSong) => path.join(covers, s.key + '.jpg')
@@ -108,4 +108,12 @@ export function createArtwork(covers: string, current: () => CurrentSong | null,
   const picture = (s: CurrentSong) => `aloud://app/covers/${s.key}.jpg?${++shots}`
 
   return { find, hydrate, onArt, tidyCovers }
+}
+
+/** The icon of a player, as a data URL. */
+export function iconUrl({ size, data }: PlayerIcon) {
+  const pixels = Buffer.from(data, 'base64')
+  if (pixels.length !== size * size * 4) return null
+  const image = nativeImage.createFromBitmap(pixels, { width: size, height: size })
+  return image.isEmpty() ? null : image.toDataURL()
 }
