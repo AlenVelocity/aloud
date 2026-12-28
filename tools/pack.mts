@@ -72,6 +72,7 @@ function onlyEnglish(dir: string, ending: string) {
 }
 const app = path.join(out, 'Aloud.app'),
   resources = mac ? path.join(app, 'Contents/Resources') : path.join(out, 'resources')
+if (zip && version === number) fs.copyFileSync('build/update.pub', path.join(resources, 'update.pub'))
 // The packager leaves an empty folder for each module it was told to skip.
 const lib = path.join(resources, 'app/node_modules')
 for (const f of fs.readdirSync(lib))
@@ -88,7 +89,14 @@ if (mac) {
   // Not a real signature, but it lets macOS remember the permission it was given.
   if (process.platform === 'darwin')
     execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' })
-} else onlyEnglish(path.join(out, 'locales'), '.pak')
+} else {
+  onlyEnglish(path.join(out, 'locales'), '.pak')
+  const inventory = 'resources/aloud-files.json'
+  const files = fs
+    .readdirSync(out, { recursive: true, encoding: 'utf8' })
+    .map((file) => file.replaceAll('\\', '/'))
+  fs.writeFileSync(path.join(out, inventory), JSON.stringify([...files, inventory]))
+}
 console.log(out)
 
 if (zip) {

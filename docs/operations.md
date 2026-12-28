@@ -145,7 +145,17 @@ SHA256SUMS
 
 The [Mac installer](../site/public/install.sh) checks Darwin, the physical CPU's arm64 capability and macOS major version 13 or later. It follows the GitHub latest-release redirect, derives a filename from the tag and downloads the archive and sums into temporary storage. It verifies the matching digest, extracts with ditto and checks for the app before touching the installation. It selects writable Applications or the user's Applications, requests termination of a running copy, waits up to five seconds, removes the previous bundle, copies the new one and opens it. The profile lives elsewhere.
 
-Two limits matter. The digest and archive come from the same release, so the check detects damage but supplies no independent publisher identity. Replacement deletes the previous bundle before copying and has no rollback. The Windows path is manual extraction of the entire folder. Neither platform has an in-app updater. The site and installer discover current releases differently. [The site's loader](../site/src/get.ts) requires both ZIPs before changing links, while the installer also needs the checksum asset.
+The installer checks the digest from the same release. The first installation on Windows is a manual extraction. [The site's loader](../site/src/get.ts) requires both ZIPs before changing links.
+
+## Updates from 0.2.0 onward
+
+On a Mac with the signing key, `npm run release:signed` builds both ZIPs, writes `SHA256SUMS`, checks both archives again and signs the exact checksum file with Ed25519. It writes the sums and signature together in a fourth asset, `dist/updates.json`. Publish all four together on the stable GitHub release tagged `vX.Y.Z`. Keep the release version in the root manifest and lockfile. The local command does not upload anything.
+
+[Signing](../tools/sign.mts) uses a restricted local PKCS8 PEM at `~/.config/aloud-release/update-key.pem` or the same key in `ALOUD_UPDATE_KEY`. Back it up privately. Only [the public key](../build/update.pub) ships. A new private key would break the chain for installed copies. The optional [Release Aloud workflow](../.github/workflows/release.yml) needs the same key in an Actions secret named `ALOUD_UPDATE_KEY`. Run it from main with the stable version. It builds each player on its own OS and packages both apps on macOS. This signing step is independent of OS publisher certificates.
+
+[The updater](../src/main/updates/index.ts) checks GitHub’s latest release once on launch. Only stable ZIP builds for Apple silicon and Windows x64 include the public key. The check sends no song or profile information. A failed check stays quiet. The app validates the signature, both filenames and the version before offering an update. Only approval starts a ZIP download. It verifies the digest before extraction and checks the staged app beside the current installation. A writable parent directory is required. The Windows inventory prevents swapping a directory with unrelated files in it.
+
+The helper waits for Aloud to quit, moves the old copy aside, launches the new one and restores the old one if replacement fails or the process exits with an error in the first four seconds. The profile stays outside the swap. On the target OS, `npm run test:update` exercises this with a temporary key, profile and packaged app. Add `-- --rollback` to make startup fail and check recovery.
 
 ### Changes that cross directories
 

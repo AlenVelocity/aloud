@@ -57,7 +57,12 @@ export interface Versions {
   list: Offer[]
   state: 'searching' | 'done' | 'offline'
 }
+export type Update =
+  | { state: 'available'; version: string }
+  | { state: 'downloading'; percent: number }
+  | { state: 'installing' | 'failed' | 'hidden' }
 export interface MainMessages {
+  update: Update
   hello: Settings & { mac: boolean; quiet: boolean }
   state: PlaybackReport
   /** stay: the one it stays with, or null while it goes to whichever music app starts. */
@@ -72,6 +77,7 @@ export interface MainMessages {
   versions: Versions
 }
 export interface PageMessages extends Omit<Settings, 'full'> {
+  update: 'approve' | 'later' | 'releases'
   ready: void
   do: Transport | { cmd: 'seek'; key: string; at: number; id: number }
   /** The id of the one to turn to. What is playing goes along. */

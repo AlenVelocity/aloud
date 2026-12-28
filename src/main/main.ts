@@ -14,6 +14,7 @@ import { makeLighting } from './lighting.js'
 import { preferences } from './settings.js'
 import { createPlayback } from './playback.js'
 import { createWindow } from './window.js'
+import { updates } from './updates/index.js'
 import type { Tell } from '../shared/ipc.js'
 import type { PlayerState } from '../shared/player.js'
 const arg = (n: string) => process.argv.find((a) => a.startsWith(`--${n}`)),
@@ -54,6 +55,13 @@ const sync = () => (mac ? 0 : settings.shift)
 const tell: Tell = (...message) => {
   if (ready && win && !win.isDestroyed()) win.webContents.send('aloud', ...message)
 }
+const updateKey = path.join(process.resourcesPath, 'update.pub')
+const updater = updates(
+  app.getVersion(),
+  app.isPackaged && fs.existsSync(updateKey) ? fs.readFileSync(updateKey, 'utf8') : '',
+  (state) => tell('update', state),
+  () => app.quit(),
+)
 const playback = createPlayback(home, settings, tell, () => win)
 const {
   films,
@@ -171,8 +179,13 @@ ipcMain.on('aloud', async (e, ...args: unknown[]) => {
       quiet,
     })
     if (!mac) players.show()
+    void updater.ready()
     if (song) tell('song', wire(song))
     if (last) onState(last)
+  } else if (type === 'update' && e.senderFrame === win.webContents.mainFrame) {
+    if (v === 'approve') await updater.approve()
+    else if (v === 'later') updater.later()
+    else await shell.openExternal('https://github.com/AlenVelocity/aloud/releases/latest')
   } else if (type === 'do') control(v)
   else if (type === 'player') players.pick(v)
   else if (type === 'auto') players.auto(v)
@@ -218,6 +231,7 @@ app.on('second-instance', () => open(true))
 app.on('activate', () => open(true))
 app.on('before-quit', () => {
   quitting = true
+  updater.stop()
   lighting.enable(false)
   player?.stop()
   saveNow()

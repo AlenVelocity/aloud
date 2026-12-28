@@ -42,6 +42,34 @@ svg { display: block; fill: currentColor; width: 22px; height: 22px }
 #window { position: fixed; top: 4px; right: 8px; display: flex; color: #ffffffba }
 #corner { display: flex }
 
+#update {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  left: 50%;
+  translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 6px 6px 6px 16px;
+  border-radius: 22px;
+  background: #141417f7;
+  box-shadow: 0 6px 24px #0004;
+  font-size: 14px;
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+  -webkit-app-region: no-drag;
+}
+#updateText { padding-right: 10px }
+#update button { flex: none; height: 34px; border-radius: 18px; padding: 0 12px }
+#updateLater { color: #fffc }
+#updateNow { background: white; color: #141417; font-weight: 680 }
+#updateNow:hover { background: #e4e4e8 }
+@media (max-width: 780px) { #update { top: 52px } }
+.sheet #update, .trial #update { visibility: hidden }
+
 #now {
   width: var(--s);
   position: absolute;
