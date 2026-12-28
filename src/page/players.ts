@@ -128,6 +128,9 @@ export function makePlayers({ say, wake }: { say: AloudBridge['say']; wake(): vo
     toggle() {
       if (!opener().hidden) panel.togglePopover()
     },
+    hide() {
+      if (panel.matches(':popover-open')) panel.hidePopover()
+    },
     hear(next: MainMessages['players']) {
       all = next
       draw()

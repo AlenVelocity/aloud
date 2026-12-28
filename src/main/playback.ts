@@ -3,6 +3,8 @@ import { dialog, net, type BrowserWindow } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { makeStore, fetchLyrics, songKey, Offline } from './lyrics/index.js'
+import { createVersions } from './versions.js'
+import { nudgeOf, setNudge, versionOf } from '../shared/versions.js'
 import { makeApple, blend } from './lyrics/apple.js'
 import { readTTML } from './lyrics/ttml.js'
 import { spellOut, tongueOf } from './reading/index.js'
@@ -31,12 +33,26 @@ export function createPlayback(
   const films = path.join(home, 'films'),
     covers = path.join(home, 'covers')
   const store = makeStore(path.join(home, 'lyrics')),
-    imported = makeStore(path.join(home, 'imported'))
+    imported = makeStore(path.join(home, 'imported')),
+    picked = makeStore(path.join(home, 'picked'))
   const apple = makeApple(process.env.ALOUD_APPLE)
   const playback = createPlaybackGeneration()
+  // Somebody chose these words, so nothing that is found replaces them.
+  const chosen = (lyrics?: Lyrics | null) => versionOf(lyrics) !== 'aloud'
   let song: CurrentSong | null = null,
     last: PlayerState | null = null
   const artwork = createArtwork(covers, () => song, tell)
+  const versions = createVersions({
+    stores: { found: store, imported, picked },
+    nudges: settings.nudge,
+    tell,
+    spell: addMissingReadings,
+    isCurrent: (s) => s === song,
+    show(s, lyrics) {
+      s.lyrics = lyrics
+      tell('lyrics', wire(s))
+    },
+  })
   const incompleteReportGraceMs = 2500,
     radioDurationSeconds = 600
   let blank = 0
@@ -75,9 +91,10 @@ export function createPlayback(
     const { signal, isCurrentPlayback } = playback.begin()
     const began = Date.now()
     // a kept song is there at once, with its cover. a new one waits a moment, so skipping through ten songs asks for one
-    imported
-      .read(me)
-      .then((local) => local || store.read(me))
+    versions.forget()
+    versions
+      .kept(me)
+      .then((kept) => kept || store.read(me))
       .then(async (had) => {
         if (!isCurrentPlayback()) return
         artwork.hydrate(me)
@@ -87,7 +104,7 @@ export function createPlayback(
         // it with the song so the renderer needn't wait for a second report.
         if (last && sameSong(last, me)) tell('state', reported(last, me.key))
         if (had) await finish(had)
-        if (!isCurrentPlayback() || had?.local || had?.source === 'apple') return
+        if (!isCurrentPlayback() || chosen(had) || had?.source === 'apple') return
         const found = await official()
         if (!isCurrentPlayback()) return
         if (!found && !me.elsewhere) later()
@@ -125,7 +142,7 @@ export function createPlayback(
       .catch((e) => console.error('lyrics', String(e)))
     // Apple's own words win. Anything else can only lend them its word times.
     const settle = async (got: Lyrics) => {
-      if (!isCurrentPlayback() || me.lyrics?.local) return
+      if (!isCurrentPlayback() || chosen(me.lyrics)) return
       const best =
         got.source !== 'apple' && me.lyrics?.kind === 'timed' && me.lyrics.source === 'apple'
           ? blend(me.lyrics, got)
@@ -138,7 +155,7 @@ export function createPlayback(
       // words that came without a name can only belong to a song that Apple Music itself is playing
       const got = await apple.find(me, me.elsewhere ? undefined : began).catch(() => null)
       me.audio = apple.audio(me)
-      if (!got || !isCurrentPlayback() || me.lyrics?.local) return false
+      if (!got || !isCurrentPlayback() || chosen(me.lyrics)) return false
       await settle(blend(got, me.lyrics))
       return true
     }
@@ -146,29 +163,30 @@ export function createPlayback(
     const later = async () => {
       for (const w of appleCheckDelaysMs) {
         await delay(w)
-        if (!isCurrentPlayback() || me.lyrics?.local || me.lyrics?.source === 'apple' || (await official()))
+        if (!isCurrentPlayback() || chosen(me.lyrics) || me.lyrics?.source === 'apple' || (await official()))
           return
       }
     }
     const finish = async (got: Lyrics) => {
-      if (!isCurrentPlayback() || me.lyrics?.local) return
+      if (!isCurrentPlayback() || chosen(me.lyrics)) return
       me.lyrics = got
       // Loading a dictionary for the first time shouldn't hold back the original,
       // but a song that is only read in Latin letters may as well start in them.
-      const ready = addMissingReadings(me),
+      const ready = addMissingReadings(got),
         late = await Promise.race([
           ready.then(() => false),
           delay(settings.romaji === 'only' ? readingOnlyWaitMs : originalTextWaitMs, true),
         ])
       if (isCurrentPlayback() && me.lyrics === got) tell('lyrics', wire(me))
       if (late && (await ready) && isCurrentPlayback() && me.lyrics === got) tell('lyrics', wire(me))
+      if (me.lyrics === got) await versions.changed(me)
     }
     artwork.find(me, signal, isCurrentPlayback)
   }
   // Adds the reading of every line that hasn't got one. True if that changed anything.
-  async function addMissingReadings(s: CurrentSong) {
-    if (settings.romaji === 'off' || !s.lyrics) return false
-    const { lines } = s.lyrics,
+  async function addMissingReadings(lyrics?: Lyrics) {
+    if (settings.romaji === 'off' || !lyrics) return false
+    const { lines } = lyrics,
       todo = lines.filter(
         (l) =>
           !l.read &&
@@ -177,7 +195,7 @@ export function createPlayback(
       )
     if (!todo.length) return false
     try {
-      const said = await spellOut(todo, tongueOf(s.lyrics))
+      const said = await spellOut(todo, tongueOf(lyrics))
       todo.forEach((l, i) => {
         if (said[i]) {
           l.read = said[i]
@@ -213,9 +231,11 @@ export function createPlayback(
         return tell('note', 'Choose a TTML file under 2 MB')
       const lyrics = readTTML(await fs.promises.readFile(file, 'utf8'), me.dur)
       await imported.write(me, lyrics)
+      await picked.remove(me)
       me.lyrics = lyrics
-      await addMissingReadings(me)
+      await addMissingReadings(lyrics)
       if (song === me) tell('lyrics', wire(me))
+      await versions.changed(me)
     } catch {
       if (song === me)
         tell('note', reset ? 'Could not restore lyrics' : 'Could not use this TTML file for this song')
@@ -240,7 +260,7 @@ export function createPlayback(
     dur: s.dur,
     art: s.art || null,
     film: s.film || null,
-    nudge: settings.nudge[s.key] || 0,
+    nudge: nudgeOf(settings.nudge, s.key, versionOf(s.lyrics)),
     romaji: settings.romaji,
     lyrics: s.lyrics || null,
     soon,
@@ -266,6 +286,20 @@ export function createPlayback(
   }
 
   return {
+    versions,
+    get nudge() {
+      return song ? nudgeOf(settings.nudge, song.key, versionOf(song.lyrics)) : 0
+    },
+    setNudge(by: number, id = versionOf(song?.lyrics)) {
+      if (song) setNudge(settings.nudge, song.key, id, by)
+    },
+    /** Spells out the song, and every version of it that was asked for, after the setting has changed. */
+    async respell(me: CurrentSong) {
+      await addMissingReadings(me.lyrics)
+      if (me !== song) return
+      tell('lyrics', wire(me))
+      await versions.changed(me)
+    },
     get song() {
       return song
     },
@@ -276,7 +310,6 @@ export function createPlayback(
     wire,
     reported,
     changeLyrics,
-    addMissingReadings,
     onState,
     films,
     covers,

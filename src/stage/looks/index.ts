@@ -1,5 +1,5 @@
 import type { CoverImage } from './types.js'
-import { evictions } from './budget.js'
+import { evictions, recentSpares } from './budget.js'
 import type {
   LookInfo,
   LookId,
@@ -160,9 +160,14 @@ interface OpenLook {
 /**
  * Keeps the looks that are on, or about to be, each with a canvas of its own.
  * Opening one compiles shaders, so ready() does it ahead of time and draw()
- * only ever shows a look that has already painted a frame.
+ * only ever shows a look that has already painted a frame. spares is how many
+ * it keeps after a change, for going back to them.
  */
-export function openLooks(host: HTMLElement, trouble: (id: RendererId | null) => void = () => {}) {
+export function openLooks(
+  host: HTMLElement,
+  trouble: (id: RendererId | null) => void = () => {},
+  spares = recentSpares,
+) {
   const open = new Map<RendererId, OpenLook>(),
     broken = new Set<LookId>()
   let record: LookRecord | null = null,
@@ -181,6 +186,8 @@ export function openLooks(host: HTMLElement, trouble: (id: RendererId | null) =>
     } catch {}
     it.canvas.remove()
     it.canvas.width = it.canvas.height = 1
+    // A browser only allows sixteen of these, and takes away the oldest one when there are more.
+    if (it.view) it.canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
     if (on === id) on = null
   }
   function fail(id: RendererId, e: unknown) {
@@ -231,7 +238,7 @@ export function openLooks(host: HTMLElement, trouble: (id: RendererId | null) =>
         return false
       })
     // Two on the go and one to come back to. The rest give their memory back.
-    for (const k of evictions(open, on, id)) drop(k)
+    for (const k of evictions(open, on, id, spares)) drop(k)
     return it.loading
   }
   function each(f: (it: OpenLook, view: LookView) => void) {
@@ -306,9 +313,11 @@ export function openLooks(host: HTMLElement, trouble: (id: RendererId | null) =>
       it.used = performance.now()
       if (turned) {
         it.canvas.hidden = false
-        const old = on && open.get(on)
+        const before = on,
+          old = before && open.get(before)
         if (old) old.canvas.hidden = true
         on = id
+        if (before && !spares) drop(before)
       }
       return true
     },
@@ -332,6 +341,13 @@ export function openLooks(host: HTMLElement, trouble: (id: RendererId | null) =>
     },
     get last() {
       return last
+    },
+    /** Gives back the memory of everything but the one that is on. */
+    trim() {
+      for (const id of [...open.keys()]) if (id !== on) drop(id)
+    },
+    close() {
+      for (const id of [...open.keys()]) drop(id)
     },
   }
 }

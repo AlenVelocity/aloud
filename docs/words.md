@@ -49,16 +49,26 @@ The first word starts at 9.2, finishes filling at roughly 9.416 and releases at 
 
 ## Which copy wins
 
-[The main process](../src/main/playback.ts) checks two stores inside Electron's `userData` directory, then Apple Music's files, then the network. A hit can be displayed while a better copy is still being checked.
+[The main process](../src/main/playback.ts) checks three stores inside Electron's `userData` directory, then Apple Music's files, then the network. A hit can be displayed while a better copy is still being checked.
 
-1. **Imported TTML.** A user-selected file is parsed once and saved as JSON in `imported/`. It takes priority. Undo removes this parsed copy and restarts resolution. The chosen file stays in place.
-2. **Aloud's cache.** `lyrics/` holds previous results. A cached Apple sheet ends the lyric search, even if it only has line times. Other cached results appear immediately and still get an Apple check.
-3. **Apple Music's local cache.** A matching sheet wins. If Aloud already has a timed copy, it tries to borrow matching words from it. If there was no Aloud cache hit and the new Apple sheet has only line times, the network gets a chance to add detail. A fresh Apple sheet already containing multiword timing needs no such request.
-4. **LRCLIB.** On a miss, the app waits 350 ms before beginning the online lyric search, so a quick skip can avoid it. When Apple had no sheet, the app also retries the local scan after successive waits of 2.5, 5, 12 and 30 seconds. Those waits accumulate. Apple Music may write its copy after playback starts. If it arrives first, a later network result can still lend it word timings. A song that another player is playing gets the first look and no retries, because nothing new will be written for it.
+1. **A version chosen by hand.** It is saved in `picked/` and nothing that is found later replaces it. Choosing Aloud's pick, or a file, removes it.
+2. **Imported TTML.** A user-selected file is parsed once and saved as JSON in `imported/`. It comes before anything found. Undo removes this parsed copy and restarts resolution. The chosen file stays in place. If somebody turns the file down for Aloud's pick, the copy stays with an `unused` mark, so it can be chosen again.
+3. **Aloud's cache.** `lyrics/` holds previous results. A cached Apple sheet ends the lyric search, even if it only has line times. Other cached results appear immediately and still get an Apple check.
+4. **Apple Music's local cache.** A matching sheet wins. If Aloud already has a timed copy, it tries to borrow matching words from it. If there was no Aloud cache hit and the new Apple sheet has only line times, the network gets a chance to add detail. A fresh Apple sheet already containing multiword timing needs no such request.
+5. **LRCLIB.** On a miss, the app waits 350 ms before beginning the online lyric search, so a quick skip can avoid it. When Apple had no sheet, the app also retries the local scan after successive waits of 2.5, 5, 12 and 30 seconds. Those waits accumulate. Apple Music may write its copy after playback starts. If it arrives first, a later network result can still lend it word timings. A song that another player is playing gets the first look and no retries, because nothing new will be written for it.
 
 `take` increments `playbackGeneration` and aborts the previous job. Fetches see that signal. File reads and dictionary work can still complete, so the app checks the generation before publishing and compares the current lyrics object when a delayed reading returns. The distinction matters when someone skips away and back to the same song key. An old request can belong to the right recording and the wrong playback.
 
 **Network boundary.** The Apple cache scan only reads local files. The lyric search can send title and artist variants to LRCLIB and Apple's public catalogue, then request records by ID. The artwork search runs separately and may contact Apple even when the lyrics came from a file. Local pronunciation work needs no service. These paths never derive word boundaries from captured audio.
+
+### The other versions
+
+Aloud's pick can combine several uploads. [The version search](../src/main/lyrics/versions.ts) keeps them apart, for somebody who wants to choose. It runs only when the versions view asks for it, with the same requests as an ordinary search.
+
+- Uploads count as the same version if at least 94% of their lines pair up, the wording is at least 97% alike, the usual offset is at most 0.15 s and nine in ten lines stay within 0.25 s of that offset. One with word times stands in for the ones without.
+- The version with the most copies comes first, after Aloud's pick and an imported file. Nine is the limit, and the one in use is never cut.
+- `difference` in [choose.ts](../src/main/lyrics/choose.ts) supplies those numbers and the ones behind the captions. For an upload of another cut, where hardly any lines pair up nearby, it measures the offset on lines that occur once in both.
+- Words without times are offered only when no version has them.
 
 ### What the Apple scan actually trusts
 

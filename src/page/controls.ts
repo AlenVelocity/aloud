@@ -25,6 +25,7 @@ export function makeControls({
   follow,
   cueAt,
   looks,
+  versions,
 }: ControlOptions) {
   let timer = 0,
     noteTimer = 0,
@@ -48,6 +49,7 @@ export function makeControls({
         panel.held ||
         panel.open ||
         players.open ||
+        body.contains('sheet') ||
         document.querySelector('button:hover, #track:hover, :focus-visible')
       )
         wake()
@@ -63,6 +65,7 @@ export function makeControls({
     setSync,
     choose: looks.choose,
     audition: looks.audition,
+    versions: versions.open,
   })
   const players = makePlayers({ say, wake })
   for (const event of ['pointermove', 'pointerdown', 'focusin', 'wheel'])
@@ -87,7 +90,10 @@ export function makeControls({
     const { song, nudge } = info()
     if (e.key === 'Escape' && dial.held) dial.cancel()
     else if (e.key === 'Escape' && (panel.open || players.open)) return
-    else if (e.key === 'Escape' && !$('follow').hidden) follow()
+    else if (versions.key(e)) {
+      panel.hide()
+      players.hide()
+    } else if (e.key === 'Escape' && !$('follow').hidden) follow()
     else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) act.play()
     else if (e.key === 'ArrowRight') e.shiftKey ? act.next() : song && seek(clock.time() + seekStepSeconds)
     else if (e.key === 'ArrowLeft') e.shiftKey ? act.back() : song && seek(clock.time() - seekStepSeconds)
@@ -140,6 +146,7 @@ export function makeControls({
     hello(h: MainMessages['hello']) {
       panel.hello(h)
       $('corner').hidden = h.mac
+      body.toggle('mac', h.mac)
       this.full(h.full)
     },
     full(f: boolean) {

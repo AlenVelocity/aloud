@@ -116,6 +116,7 @@ export function makeGL(canvas: HTMLCanvasElement) {
     H = 1
   return {
     lost: () => g.isContextLost(),
+    close: () => g.getExtension('WEBGL_lose_context')?.loseContext(),
     drop: (t: WebGLTexture) => g.deleteTexture(t),
     heads: arr,
     // a cover, small and already out of focus

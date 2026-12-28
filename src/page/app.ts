@@ -1,7 +1,8 @@
 import { drawing } from './drawing.js'
 import type { LookId, LookRecord } from '../stage/looks/types.js'
-import type { Song, MainMessages, Settings, AloudBridge } from '../shared/ipc.js'
+import type { Song, MainMessages, Settings, AloudBridge, Offer } from '../shared/ipc.js'
 import type { Can, PlaybackState } from '../shared/player.js'
+import type { Lyrics } from '../shared/lyrics.js'
 import type { Shot } from '../stage/looks/director.js'
 import { prepareSong, type PageScore } from './prepare-song.js'
 import { selectLook, type VisibleLook } from './selection.js'
@@ -20,6 +21,8 @@ import { rgb } from '/stage/looks/kit.js'
 import { sample, inks } from '/stage/kinetic/ink.js'
 import { openFilm } from '/stage/film.js'
 import { makeControls } from './controls.js'
+import { makeVersions } from './versions.js'
+import { versionOf } from '/shared/versions.js'
 
 const canvas = canvasById('stage'),
   body = document.body.classList
@@ -28,7 +31,11 @@ const clock = makeClock(),
   now = () => performance.now()
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 let stage: ReturnType<typeof openStage>, looks: ReturnType<typeof openLooks>
+// shown is the song with the words that are on the screen. While somebody tries another version of them, those are
+// not the ones in use.
 let song: Song | null = null,
+  shown: Song | null = null,
+  trial: Offer | null = null,
   state: PlaybackState = 'stopped',
   nudge = 0
 let film: Awaited<ReturnType<typeof openFilm>> | null = null
@@ -44,6 +51,7 @@ const set: Pick<Settings, 'look' | 'visual' | 'wild'> = { look: 'auto', visual: 
 let score: PageScore | null = null,
   record: LookRecord | null = null,
   shots: Shot[] = [],
+  tongue: string | undefined,
   ink = inks(0, null),
   sleeve: ReturnType<typeof sample> = null
 let trying: LookId | null = null,
@@ -51,34 +59,62 @@ let trying: LookId | null = null,
   listening = false,
   fetching = false,
   lastWords: LookId = 'auto'
+const alike = (a?: Lyrics | null, b?: Lyrics | null) => JSON.stringify(a) === JSON.stringify(b)
 const can = (id: LookId) => !looks?.broken(id)
 const singable = () => score?.kind === 'timed' && score.lines.length > 0
 // Nothing to read, as far as anyone knows.
-const wordless = () => !!song?.lyrics && !score && !fetching
+const wordless = () => !!shown?.lyrics && !score && !fetching
 const usable = (id: LookId) =>
-  can(id) && (lookOf(id).kind !== 'words' || singable() || (!!song && !song.lyrics))
+  can(id) && (lookOf(id).kind !== 'words' || singable() || (!!shown && !shown.lyrics))
 const chosen = () => (wordless() ? set.visual : set.look)
+// The versions are there to be read, so they never wear a look that is only for listening.
+const readable = () => (lookOf(set.look).kind === 'sound' ? lastWords : set.look)
 
 function wanted(t: number): VisibleLook {
-  if (!song || film) return 'lyrics'
-  return selectLook(trying ?? chosen(), showing, !song.lyrics || fetching, score, record, shots, t, can)
+  if (!shown || film) return 'lyrics'
+  return selectLook(trying ?? chosen(), showing, !shown.lyrics || fetching, score, record, shots, t, can)
 }
 function show(id: VisibleLook) {
   if (showing === id) return
   const before = showing
   showing = id
   if (id === 'lyrics') looks.hide()
-  if ((before === 'lyrics') !== (id === 'lyrics')) {
-    body.toggle('staged', id !== 'lyrics')
-    stage.follow()
-  }
+  if ((before === 'lyrics') !== (id === 'lyrics')) stage.follow()
   tell()
+}
+// Beside the big cover on the Lyrics page, under everything else.
+let placing: Animation | null = null
+function placeControls() {
+  const sheet = versions.mode === 'sheet'
+  const put = () => {
+    body.toggle('staged', showing !== 'lyrics' || versions.mode === 'sheet')
+    body.toggle('solo', !!song && !score && !song.soon && showing === 'lyrics' && versions.mode !== 'sheet')
+  }
+  body.toggle('lines', showing === 'lyrics')
+  const moves = body.contains('staged') !== (showing !== 'lyrics' || sheet)
+  // Next to a picture that is on its way somewhere, they step out and come back in the other place.
+  if (!versions.up || reduced.matches || placing) return placing ? undefined : put()
+  if (!moves) return put()
+  const now = $('now')
+  placing = now.animate({ opacity: [1, 0] }, { duration: 130, fill: 'forwards' })
+  placing.finished
+    .then(() => {
+      put()
+      now.animate({ opacity: [0, 1] }, { duration: 260 })
+    })
+    .catch(put)
+    .finally(() => {
+      placing?.cancel()
+      placing = null
+    })
 }
 // Everything the controls and the player need to know about the above.
 function tell() {
-  body.toggle('solo', !!song && !score && !song.soon && showing === 'lyrics')
+  placeControls()
   ui.panel.looks({ chosen: chosen(), on: showing, can: usable })
-  const listen = !!lookOf(showing).hears && state === 'playing' && !reduced.matches && !document.hidden
+  versions.looks({ chosen: readable(), on: versions.look, can })
+  const seen = versions.covers ? versions.look : showing
+  const listen = !!lookOf(seen).hears && state === 'playing' && !reduced.matches && !document.hidden
   if (listen !== listening) {
     listening = listen
     window.aloud.say('meter', listen)
@@ -87,8 +123,9 @@ function tell() {
 }
 const choice = {
   choose(id: LookId) {
-    if (!usable(id)) return
-    const slot = wordless() ? 'visual' : 'look'
+    const among = versions.mode === 'sheet'
+    if (among ? !can(id) : !usable(id)) return
+    const slot = wordless() && !among ? 'visual' : 'look'
     if (lookOf(id).kind !== 'sound' && slot === 'look' && id !== 'lyrics') lastWords = id
     set[slot] = id
     if (slot === 'look') window.aloud.say('look', id)
@@ -97,13 +134,14 @@ const choice = {
   },
   audition(id: LookId | null) {
     trying = id
-    if (id && id !== 'auto' && id !== 'lyrics') looks.ready(id)
+    if (id && id !== 'auto' && id !== 'lyrics' && !versions.covers) looks.ready(id)
     wakeUp()
   },
   step(by: number) {
     if (!song) return
-    const list = LOOKS.filter((l) => usable(l.id)),
-      i = list.findIndex((l) => l.id === chosen())
+    const among = versions.mode === 'sheet',
+      list = LOOKS.filter((l) => (among ? l.kind !== 'sound' && can(l.id) : usable(l.id))),
+      i = list.findIndex((l) => l.id === (among ? readable() : chosen()))
     const next = list[(i + by + list.length) % list.length]
     choice.choose(next.id)
     ui.note(next.name)
@@ -111,8 +149,8 @@ const choice = {
   // K goes between reading along and the last look, V to a picture and back.
   words() {
     if (!song) return
-    if (chosen() !== 'lyrics') return choice.choose('lyrics')
-    choice.choose(wordless() ? 'auto' : lastWords)
+    if ((versions.mode === 'sheet' ? readable() : chosen()) !== 'lyrics') return choice.choose('lyrics')
+    choice.choose(wordless() && versions.mode !== 'sheet' ? 'auto' : lastWords)
   },
   visual() {
     if (!song) return
@@ -175,7 +213,7 @@ const follow = () => {
 const ui = makeControls({
   clock: playhead,
   say: window.aloud.say,
-  info: () => ({ song, nudge, whole: whole(), sync, wild: set.wild }),
+  info: () => ({ song: shown, nudge, whole: whole(), sync, wild: set.wild }),
   setNudge,
   setSync,
   setWild,
@@ -183,6 +221,40 @@ const ui = makeControls({
   follow,
   looks: choice,
   cueAt: (t) => stage.cueAt(t - nudge),
+  versions: {
+    open: () => versions.open(),
+    key: (e) => versions.key(e),
+  },
+})
+const versions = makeVersions({
+  say: window.aloud.say,
+  reduced,
+  can,
+  look: () => trying ?? readable(),
+  choose: choice.choose,
+  audition: choice.audition,
+  tryOn(offer) {
+    if (!song || trial === offer) return
+    trial = offer
+    if (!alike(shown?.lyrics, offer?.lyrics ?? song.lyrics)) return present()
+    // These are on the screen already.
+    shown = offer ? { ...song, lyrics: offer.lyrics } : song
+    nudge = offer?.nudge ?? song.nudge
+    ui.panel.nudge(nudge)
+  },
+  use(offer) {
+    if (!song) return
+    const own = offer.id === 'aloud' || offer.id === 'file'
+    song.lyrics = own ? offer.lyrics : { ...offer.lyrics, picked: offer.id }
+    song.nudge = offer.nudge
+    shown = song
+    trial = null
+    window.aloud.say('version', { key: song.key, id: offer.id })
+    ui.song(song)
+    ui.note('Kept for this song')
+  },
+  ready: () => renderer.fresh,
+  changed: () => tell(),
 })
 function setSync(by: number) {
   sync = tenth(by, 3)
@@ -191,9 +263,14 @@ function setSync(by: number) {
   wakeUp()
 }
 function setNudge(by: number) {
-  if (song?.lyrics?.kind !== 'timed') return
+  if (!song || shown?.lyrics?.kind !== 'timed') return
   nudge = tenth(by, 9.9)
-  window.aloud.say('nudge', { key: song.key, by: nudge })
+  const using = versionOf(song.lyrics),
+    id = trial?.id ?? using
+  if (trial) trial.nudge = nudge
+  if (id === using) song.nudge = nudge
+  versions.nudge(id, nudge)
+  window.aloud.say('nudge', { key: song.key, by: nudge, id })
   ui.panel.nudge(nudge)
   ui.note(
     nudge ? `Lyrics ${Math.abs(nudge).toFixed(1)} s ${nudge < 0 ? 'earlier' : 'later'}` : 'Lyrics as written',
@@ -209,24 +286,31 @@ const cover = coverPresentation(reduced, (art, img) => {
   sleeve = sample(img)
   stage.cover(art)
   looks.cover(img)
+  versions.cover({ art, img })
   tint()
 })
 
-function presentSong(next: Song) {
-  cover.about(next)
-  const prepared = prepareSong(next, can)
+function present() {
+  if (!song) return
+  const { key } = song
+  shown = trial ? { ...song, lyrics: trial.lyrics } : song
+  nudge = trial ? trial.nudge : song.nudge
+  ui.panel.nudge(nudge)
+  cover.about(shown)
+  const prepared = prepareSong(shown, can)
+  tongue = prepared.tongue
   score = prepared.page
   fetching = !!prepared.fonts
   prepared.fonts?.then(() => {
-    if (song?.key === next.key && fetching) presentSong(song)
+    if (song?.key === key && fetching) present()
   })
   record = prepared.record
   shots = prepared.shots
-  renderer.resetWarmup()
+  renderer.reset()
   stage.song(score)
   looks.song(record)
   tint()
-  ui.song(next)
+  ui.song(shown)
   tell()
 }
 function endFilm() {
@@ -262,6 +346,9 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
   note(t) {
     ui.note(t)
   },
+  versions(v) {
+    versions.hear(v)
+  },
   hello(h) {
     windows = !h.mac
     sync = h.sync ?? 0
@@ -286,8 +373,8 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
   song(s) {
     const same = song?.key === s.key
     song = s
-    nudge = s.nudge
-    ui.panel.nudge(nudge)
+    trial = null
+    versions.song(s)
     body.remove('empty')
     if (!same) {
       clock.reset()
@@ -302,7 +389,7 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
         looks.cover(null)
       })
     }
-    presentSong(s)
+    present()
     cover.updateCover(s)
     if (s.film && !film)
       openFilm(s.film, $('film'))
@@ -322,8 +409,18 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
   },
   lyrics(s) {
     if (song?.key !== s.key) return
+    const { lyrics, romaji, nudge: by } = song
     Object.assign(song, s, { soon: false, art: song.art || s.art })
-    presentSong(song)
+    const other = versionOf(song.lyrics) !== versionOf(lyrics)
+    // What was set here is newer than anything on its way back.
+    if (!other) song.nudge = by
+    if (other && trial) {
+      trial = null
+      versions.vanish()
+    }
+    if (song.romaji !== romaji) versions.respell()
+    // The words that were just chosen are there already.
+    if (song.romaji !== romaji || !alike(song.lyrics, lyrics)) present()
     if (song.art) cover.updateCover(song)
   },
   players(all) {
@@ -344,7 +441,8 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
       clock.hear({ state: s.state, pos: s.pos, at: onThisClock(s.at), waiting: s.waiting })
     }
     if (!s.key && song) {
-      song = null
+      song = shown = trial = null
+      versions.song(null)
       score = null
       record = null
       shots = []
@@ -418,6 +516,12 @@ const renderer = drawing({
   },
   get film() {
     return film
+  },
+  get versions() {
+    return versions
+  },
+  get tongue() {
+    return tongue
   },
   get score() {
     return score
@@ -497,6 +601,9 @@ typeReady().then(() => {
       case 'note':
         hear.note(data)
         break
+      case 'versions':
+        hear.versions(data)
+        break
     }
   })
   window.aloud.say('ready')
@@ -520,6 +627,7 @@ const inspection = {
   get looks() {
     return looks
   },
+  versions,
   get shots() {
     return shots
   },

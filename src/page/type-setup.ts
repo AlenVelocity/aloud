@@ -71,7 +71,10 @@ function tongueFor(lines: TextLine[]) {
   if (some(isVietnamese) || some((t) => /[ǎǐǒǔǚǜěāīūō]/i.test(t) && /[ǎǐǒǔǚǜ]/i.test(t))) return 'marks'
   return some((t) => /[ğış]/.test(t)) ? 'tr' : 'latn'
 }
-/** Sets the typefaces for a song. Gives a promise only if some of them have to be fetched first. */
+/**
+ * Sets the typefaces for a song, and gives back what they are for setTongue().
+ * fonts is there only if some of them have to be fetched first.
+ */
 export function speak(lines: TextLine[], title: string) {
   const tongue = tongueFor(lines.length ? lines : [{ text: title }])
   setTongue(tongue)
@@ -79,5 +82,5 @@ export function speak(lines: TextLine[], title: string) {
   const missing = [...new Set([...all].filter((id) => id != null).flatMap(filesFor))].filter(
     (f) => !here.has(f),
   )
-  return missing.length ? Promise.all(missing.map(load)) : null
+  return { tongue, fonts: missing.length ? Promise.all(missing.map(load)) : null }
 }

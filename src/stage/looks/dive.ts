@@ -54,8 +54,9 @@ const RINGS = [
   [16, 19, 0.55],
   [25, 27, 0.3],
 ]
-// How many pixels of them to keep.
-const PRINTED = 24e6
+// How many pixels of them to keep, and how many times the picture itself. A small picture is one of several.
+const PRINTED = 24e6,
+  SHEETS = 12
 
 // Every light tone reads on every dark one, whatever the cover is.
 const css = (c: number[]) => `rgb(${c.map((v) => Math.round(clamp(v) * 255)).join(' ')})`
@@ -490,6 +491,7 @@ export function open(canvas: {
   // ring is printed once, a word at a time, and only scaled from then on.
   const prints = new Map<Glyph, { tone: string; sheets: OffscreenCanvas[]; size: number; used: number }>()
   let printed = 0,
+    printable = PRINTED,
     count = 0
   function forget(p: Glyph) {
     printed -= prints.get(p)?.size ?? 0
@@ -524,7 +526,7 @@ export function open(canvas: {
       ),
       size = sheets.reduce((n, s) => n + s.width * s.height, 0)
     // Make room, but never by dropping a word that is on screen.
-    for (const [old, { used }] of prints) if (printed + size > PRINTED && used < count - 1) forget(old)
+    for (const [old, { used }] of prints) if (printed + size > printable && used < count - 1) forget(old)
     prints.set(p, { tone, sheets, size, used: count })
     printed += size
     return sheets
@@ -559,7 +561,7 @@ export function open(canvas: {
   }
   // Print one word that is about to be sung, if there is one.
   function prepare(k: number, f: LookFrame) {
-    if (printed > PRINTED) return
+    if (printed > printable) return
     for (let i = k; i < Math.min(shots.length, k + 3); i++) {
       if (!known.has(i)) return
       const s = shots[i],
@@ -697,6 +699,7 @@ export function open(canvas: {
         now = [w, h, f.box.x, f.box.y, f.box.w, f.box.h].join()
       if (now !== size) {
         size = now
+        printable = Math.min(PRINTED, w * h * SHEETS)
         known.clear()
         laid.clear()
         ways.clear()

@@ -17,9 +17,11 @@ export interface PanelOptions {
   setNudge(seconds: number): void
   setSync(seconds: number): void
   wake(): void
+  versions(): void
 }
 export interface ControlOptions
-  extends Omit<DialOptions, 'wake'>, Omit<PanelOptions, 'wake' | 'choose' | 'audition'> {
+  extends Omit<DialOptions, 'wake'>, Omit<PanelOptions, 'wake' | 'choose' | 'audition' | 'versions'> {
+  versions: { open(): void; key(e: KeyboardEvent): boolean }
   follow(): void
   looks: Pick<PanelOptions, 'choose' | 'audition'> & {
     visual(): void

@@ -1,6 +1,6 @@
 import type { LookId } from '../stage/looks/types.js'
 import type { Mode } from './reading.js'
-import type { Lyrics, Recording } from './lyrics.js'
+import type { Lyrics, Recording, Version } from './lyrics.js'
 import type { Can, PlaybackState, Level, OpenPlayer, Transport } from './player.js'
 
 export interface Settings {
@@ -38,6 +38,25 @@ export interface PlaybackReport {
   app: string | null
   can: Can | null
 }
+/** How a version differs from the one in use. See difference() for what each of these is. */
+export interface Comparison {
+  shared: number
+  wording: number
+  late: number
+  stray: number
+  lines: number
+}
+export interface Offer extends Version {
+  nudge: number
+  compared?: Comparison
+}
+/** The versions of a song's lyrics. using is the id of the one in use. */
+export interface Versions {
+  key: string
+  using: string
+  list: Offer[]
+  state: 'searching' | 'done' | 'offline'
+}
 export interface MainMessages {
   hello: Settings & { mac: boolean; quiet: boolean }
   state: PlaybackReport
@@ -50,6 +69,7 @@ export interface MainMessages {
   level: Level
   full: boolean
   note: string
+  versions: Versions
 }
 export interface PageMessages extends Omit<Settings, 'full'> {
   ready: void
@@ -58,10 +78,13 @@ export interface PageMessages extends Omit<Settings, 'full'> {
   player: string
   /** Whether to go to a music app when it starts, or to stay with the one that is on. */
   auto: boolean
-  nudge: { key: string; by: number }
+  /** id is for a version that is only being tried. */
+  nudge: { key: string; by: number; id?: string }
   meter: boolean
   palette: { key: string; colors: string; reduced: boolean }
   lyricFile: { key: string; reset?: boolean }
+  versions: { key: string }
+  version: { key: string; id: string }
   chrome: boolean
   full: void
   close: void

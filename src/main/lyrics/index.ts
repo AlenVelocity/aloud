@@ -9,7 +9,7 @@ import { scriptIn, scriptOf, sungIn } from '../../shared/script.js'
 import { readLrc, readWords } from './parse.js'
 import { choose, original, looksRomanised, TIMING_VERSION } from './choose.js'
 
-type SearchResult = Upload & { script: string } & (
+export type SearchResult = Upload & { script: string } & (
     { timed: true; lines: RawLine[] } | { timed: false; lines: TextLine[] }
   )
 const requestTimeoutMs = 9000
@@ -51,7 +51,7 @@ async function get(url: string, signal?: AbortSignal, tries = 2): Promise<unknow
 }
 
 // Things catalogues add to a title that people who file lyrics leave out.
-const bare = (s: string) =>
+export const bare = (s: string) =>
   tidy(s)
     .replace(/\s*[([（【][^)\]）】]*[)\]）】]/g, '')
     .replace(/\s+-\s*(reload|remaster(ed)?|single|from|feat).*$/i, '')
@@ -129,7 +129,7 @@ async function localTitles(
   return titles
 }
 
-async function find(song: Recording, signal?: AbortSignal) {
+export async function find(song: Recording, signal?: AbortSignal) {
   const all = new Map<number, SearchResult>(),
     names = [...new Set([tidy(song.name), bare(song.name)].filter(Boolean))],
     artists = people(song.artist)
@@ -242,31 +242,45 @@ async function find(song: Recording, signal?: AbortSignal) {
   return { list: [...all.values()], clue }
 }
 
+const named = <T extends TextLine>(r: Upload & { script: string; lines: T[] }) => ({
+  id: r.id,
+  dur: r.duration,
+  name: r.trackName,
+  lines: r.lines,
+  script: r.script,
+  exact: r.hasWordSync,
+})
+/** Fetches the word times of the uploads that have them. */
+export async function addWords(records: Candidate[], signal?: AbortSignal) {
+  await Promise.allSettled(
+    records
+      .filter((r) => r.exact && !r.words)
+      .map(async (r) => {
+        const f = await get(`${API}/get/${r.id}`, signal, 1)
+        if (object(f) && typeof f.lyricsfile === 'string' && f.lyricsfile) r.words = readWords(f.lyricsfile)
+      }),
+  )
+}
+export const candidates = (list: SearchResult[]): Candidate[] => list.filter((r) => r.timed).map(named)
+
 export async function fetchLyrics(song: Recording, signal?: AbortSignal): Promise<Lyrics> {
   if (VERSION.test(song.name)) return { kind: 'none', lines: [] }
   const { list, clue } = await find(song, signal)
-  const named = <T extends TextLine>(r: Upload & { script: string; lines: T[] }) => ({
-    id: r.id,
-    dur: r.duration,
-    name: r.trackName,
-    lines: r.lines,
-    script: r.script,
-    exact: r.hasWordSync,
-  })
-  const synced = list.filter((r) => r.timed)
+  return settleOn(song, list, clue, signal)
+}
+/** What Aloud goes with when nobody has said otherwise. */
+export async function settleOn(
+  song: Recording,
+  list: SearchResult[],
+  clue: Clue,
+  signal?: AbortSignal,
+): Promise<Lyrics> {
+  const synced = candidates(list)
   if (synced.length) {
-    const near: Candidate[] = original(synced.map(named), clue)
+    const near = original(synced, clue)
       .sort((a, b) => Math.abs(a.dur - song.dur) - Math.abs(b.dur - song.dur))
       .slice(0, maximumCandidates)
-    await Promise.allSettled(
-      near
-        .filter((r) => r.exact)
-        .slice(0, maximumWordRequests)
-        .map(async (r) => {
-          const f = await get(`${API}/get/${r.id}`, signal, 1)
-          if (object(f) && typeof f.lyricsfile === 'string' && f.lyricsfile) r.words = readWords(f.lyricsfile)
-        }),
-    )
+    await addWords(near.filter((r) => r.exact).slice(0, maximumWordRequests), signal)
     const got = choose(near, song.dur, clue)
     if (got) return { kind: 'timed', ...(clue.cantonese ? { lang: 'yue' } : {}), ...got }
   }
@@ -289,7 +303,12 @@ export function makeStore(dir: string, lookup = fetchLyrics) {
         const result: unknown = JSON.parse(await fs.readFile(file(song), 'utf8'))
         if (!savedLyrics(result)) return null
         if (result.format !== FORMAT && !compatibleFormatThree(result)) return null
-        if (result.kind !== 'timed' && result.saved != null && Date.now() - result.saved > untimedExpiryMs)
+        if (
+          result.kind !== 'timed' &&
+          !result.picked &&
+          result.saved != null &&
+          Date.now() - result.saved > untimedExpiryMs
+        )
           return null
         return result
       } catch {

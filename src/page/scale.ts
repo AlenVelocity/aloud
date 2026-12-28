@@ -59,9 +59,9 @@ export function makeSwitch<T>(
   el: HTMLElement,
   { stops, say, input }: ScaleInput<T> & { stops: readonly T[] },
 ) {
-  const pen = sheet(el),
-    last = stops.length - 1
-  let at = 0,
+  const pen = sheet(el)
+  let last = stops.length - 1,
+    at = 0,
     x = 0,
     v = 0,
     tints: string[] | null = null,
@@ -69,11 +69,11 @@ export function makeSwitch<T>(
   el.tabIndex = 0
   el.setAttribute('role', 'slider')
   el.setAttribute('aria-valuemin', String(0))
-  el.setAttribute('aria-valuemax', String(last))
   function put(to: number, tell = false) {
     to = clamp(to, 0, last)
     const news = to !== at
     at = to
+    el.setAttribute('aria-valuemax', String(last))
     el.setAttribute('aria-valuenow', String(at))
     el.setAttribute('aria-valuetext', say(stops[at]))
     if (news && tell) input(stops[at])
@@ -115,6 +115,14 @@ export function makeSwitch<T>(
       return stops[at]
     },
     set: (s: T) => put(Math.max(0, stops.indexOf(s))),
+    /** Other places to go, with the hand on one of them. */
+    between(list: readonly T[], s: T) {
+      const moved = list.length !== stops.length
+      stops = list
+      last = list.length - 1
+      put(Math.max(0, stops.indexOf(s)))
+      if (moved) x = at / (last || 1)
+    },
     next() {
       put((at + 1) % stops.length, true)
     },
@@ -122,7 +130,7 @@ export function makeSwitch<T>(
       tints = list
     },
     tick(dt: number) {
-      const to = at / last
+      const to = at / (last || 1)
       if (still.matches) {
         x = to
         v = 0
@@ -136,13 +144,13 @@ export function makeSwitch<T>(
         x = to
         v = 0
       }
-      const bar = pen(x, v, tints)
+      const bar = pen(x, v, last, tints)
       if (!bar) return
       const w = el.clientWidth - 8,
         hand = 4 + clamp(x, -0.01, 1.01) * w,
         rush = Math.min(1, Math.abs(v) / 6)
       // As close together as on the scales above, with a tall mark at each place.
-      const each = Math.max(2, Math.round(w / last / 9)),
+      const each = Math.max(2, Math.round(w / (last || 1) / 9)),
         marks = each * last
       for (let i = 0; i <= marks; i++) {
         const mark = 4 + (i / marks) * w,

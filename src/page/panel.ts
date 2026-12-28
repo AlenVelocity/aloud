@@ -2,23 +2,13 @@ import { element as $ } from './dom.js'
 import type { MainMessages, Song } from '../shared/ipc.js'
 import type { PanelOptions } from './controls-types.js'
 import type { Ink, LookId } from '../stage/looks/types.js'
+import type { TileState } from './look-tiles.js'
 import type { Lyrics } from '../shared/lyrics.js'
-interface PanelState {
-  chosen: LookId
-  on: LookId
-  can(id: LookId): boolean
-}
-const previewDelayMs = 130
-const restoreDelayMs = 160
 function lyricSource(lyrics: Lyrics | null | undefined) {
   if (!lyrics) return 'Looking for the words'
-  const words =
-    lyrics.sync === 'word' || (lyrics.kind === 'timed' && lyrics.lines.some((line) => line.words?.length))
-  const how = words ? 'word by word' : 'line by line'
-  if (lyrics.local) return 'From your file, ' + how
   if (lyrics.kind === 'timed')
-    return (lyrics.source === 'apple' ? 'From Apple Music' : 'From LRCLIB') + ', ' + how
-  if (lyrics.kind === 'untimed') return 'From LRCLIB, not timed'
+    return provider(lyrics) + (wordByWord(lyrics) ? ', word by word' : ', line by line')
+  if (lyrics.kind === 'untimed') return provider(lyrics) + ', not timed'
   if (lyrics.kind === 'instrumental') return 'Instrumental'
   return lyrics.offline ? 'Trying again in a moment' : 'No lyrics found'
 }
@@ -27,71 +17,28 @@ function lyricSource(lyrics: Lyrics | null | undefined) {
 import { LOOKS, lookOf } from '/stage/looks/index.js'
 import { rgb, shine } from '/stage/looks/kit.js'
 import { makeScale, makeSwitch } from './scale.js'
+import { makeLookTiles } from './look-tiles.js'
+import { provider, wordByWord } from './version-text.js'
 import { MODES, readingOf } from '/shared/reading.js'
 
 const early = (n: number) => (n ? `${Math.abs(n).toFixed(1)} s ${n < 0 ? 'earlier' : 'later'}` : 'In time')
 
-export function makePanel({ say, choose, audition, setWild, setNudge, setSync, wake }: PanelOptions) {
-  const panel = $('tools'),
-    grid = $('looks'),
-    tiles = new Map<LookId, HTMLButtonElement>()
-  let state: PanelState = { chosen: 'auto', on: 'lyrics', can: () => true },
-    trying: LookId | null = null,
-    timer = 0,
+export function makePanel({
+  say,
+  choose,
+  audition,
+  setWild,
+  setNudge,
+  setSync,
+  wake,
+  versions,
+}: PanelOptions) {
+  const panel = $('tools')
+  let state: TileState = { chosen: 'auto', on: 'lyrics', can: () => true },
     key: string | undefined,
     reading = readingOf(null)
 
-  for (const look of LOOKS) {
-    const b = document.createElement('button')
-    b.id = 'look-' + look.id
-    b.setAttribute('role', 'radio')
-    b.setAttribute('aria-label', look.name)
-    if (look.id === 'auto') b.innerHTML = '<i>Auto</i>'
-    else if (look.id === 'lyrics') b.innerHTML = '<i class="lines"><s></s>Lyrics<s></s></i>'
-    else {
-      const pic = new Image()
-      pic.src = `looks/${look.id}.webp`
-      pic.alt = ''
-      pic.draggable = false
-      b.append(pic)
-    }
-    b.addEventListener('click', () => pick(look.id))
-    b.addEventListener('pointerenter', (e) => {
-      if (e.pointerType === 'mouse') attempt(look.id, previewDelayMs)
-    })
-    grid.append(b)
-    tiles.set(look.id, b)
-  }
-  grid.addEventListener('pointerleave', () => attempt(null, restoreDelayMs))
-  grid.addEventListener('keydown', (e) => {
-    const by = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 5, ArrowUp: -5 }[e.key]
-    if (!by) return
-    e.preventDefault()
-    e.stopPropagation()
-    const at = LOOKS.findIndex((l) => tiles.get(l.id) === document.activeElement)
-    for (let i = at + by; i >= 0 && i < LOOKS.length; i += Math.sign(by))
-      if (state.can(LOOKS[i].id)) {
-        tiles.get(LOOKS[i].id)?.focus()
-        return pick(LOOKS[i].id)
-      }
-  })
-
-  // Rest on a tile and the whole window tries it on. Leave, and it goes back.
-  function attempt(id: LookId | null, wait: number) {
-    clearTimeout(timer)
-    tell(id)
-    timer = window.setTimeout(() => {
-      trying = id && state.can(id) ? id : null
-      audition(trying)
-    }, wait)
-  }
-  function pick(id: LookId) {
-    if (!state.can(id)) return
-    clearTimeout(timer)
-    trying = null
-    audition(null)
-    choose(id)
-  }
+  const tiles = makeLookTiles($('looks'), LOOKS, { across: 5, choose, audition, told: tell })
   function tell(id: LookId | null) {
     const look = lookOf(id ?? state.chosen),
       can = state.can(look.id)
@@ -163,6 +110,10 @@ export function makePanel({ say, choose, audition, setWild, setNudge, setSync, w
   })
   $('romaValue').addEventListener('click', romaji.next)
   $('lightValue').addEventListener('click', lighting.next)
+  $('others').addEventListener('click', () => {
+    panel.hidePopover()
+    versions()
+  })
   $('lyricFile').addEventListener('click', () => {
     const local = $('lyricFile').dataset.local === 'true'
     panel.hidePopover()
@@ -186,9 +137,7 @@ export function makePanel({ say, choose, audition, setWild, setNudge, setSync, w
       place()
       panel.style.opacity = ''
     } else {
-      clearTimeout(timer)
-      trying = null
-      audition(null)
+      tiles.stop()
       // So that the space bar plays and pauses again, instead of pressing the dots.
       if (document.activeElement === $('options')) $('options').blur()
     }
@@ -212,15 +161,10 @@ export function makePanel({ say, choose, audition, setWild, setNudge, setSync, w
       if (this.open) for (const s of [...Object.values(scales), romaji, lighting]) s.tick(dt)
     },
     /** chosen: the tile that is set. on: what is on screen. can(id): whether this song can use it. */
-    looks(next: PanelState) {
+    looks(next: TileState) {
       state = next
-      for (const [id, b] of tiles) {
-        b.setAttribute('aria-checked', String(id === state.chosen))
-        b.setAttribute('aria-disabled', String(!state.can(id)))
-        b.tabIndex = id === state.chosen ? 0 : -1
-        b.classList.toggle('on', id === state.on && state.chosen === 'auto')
-      }
-      if (!trying) tell(null)
+      tiles.set(next)
+      if (!tiles.trying) tell(null)
     },
     wild(v: number) {
       scales.wild.set(v)
