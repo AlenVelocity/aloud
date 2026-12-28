@@ -1,7 +1,7 @@
 {
   "name": "aloud",
   "productName": "Aloud",
-  "version": "0.2.0-dev",
+  "version": "0.2.0",
   "private": true,
   "description": "Shows the words of the song you are playing.",
   "homepage": "https://github.com/AlenVelocity/aloud",
@@ -17,6 +17,8 @@
     "pack:windows": "npm run build && node .compiled/tools/pack.mjs win32 x64",
     "pack:mac": "npm run build && node .compiled/tools/pack.mjs darwin arm64",
     "release": "npm run build && node .compiled/tools/pack.mjs darwin arm64 --zip && node .compiled/tools/pack.mjs win32 x64 --zip",
+    "release:signed": "npm run release && node .compiled/tools/sign.mjs",
+    "test:update": "npm run build && node .compiled/tools/update-smoke.mjs",
     "player:mac": "sh players/mac/build.sh",
     "player:windows": "npm run build && node .compiled/tools/player-windows.mjs",
     "icon": "npm run build && electron .compiled/tools/icon.mjs",

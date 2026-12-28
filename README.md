@@ -8,7 +8,9 @@ Aloud shows the lyrics to the song you’re playing, in Apple Music on a Mac and
 
 ## Get it
 
-You need a music app: Apple Music on a Mac, any that Windows knows about on a PC. Aloud doesn’t update itself, so look for new versions on the [releases page](https://github.com/AlenVelocity/aloud/releases/latest).
+You need Apple Music on a Mac or a player that Windows knows about on a PC. Get Aloud from the [releases page](https://github.com/AlenVelocity/aloud/releases/latest).
+
+**Updates.** Starting with 0.2.0, Aloud checks GitHub when it opens. If a newer version is available, choose **Update and restart** to download, verify and install it, or **Later** to wait until the next launch. Your settings and saved lyrics stay in place. Older copies need one last manual install. [What changed in 0.2.0](docs/0.2.0/notes.md)
 
 **On a Mac** with Apple silicon and macOS 13 or later, run this in Terminal:
 

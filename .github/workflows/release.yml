@@ -1,0 +1,70 @@
+name: Release Aloud
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version to build and publish (for example 0.2.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run player:windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player-windows
+          path: players/bin/player-windows.exe
+
+  publish:
+    needs: windows
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check the version
+        run: |
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]]
+      - run: npm version "$VERSION" --allow-same-version --no-git-tag-version --ignore-scripts
+      - run: npm ci
+      - run: npm test
+      - run: npm run player:mac
+      - uses: actions/download-artifact@v4
+        with:
+          name: player-windows
+          path: players/bin
+      - run: npm run release
+      - name: Sign both archives
+        env:
+          ALOUD_UPDATE_KEY: ${{ secrets.ALOUD_UPDATE_KEY }}
+        run: node .compiled/tools/sign.mjs
+      - name: Publish the complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Aloud $VERSION" --generate-notes \
+            "dist/Aloud-$VERSION-mac-arm64.zip" "dist/Aloud-$VERSION-windows-x64.zip" \
+            dist/SHA256SUMS dist/updates.json

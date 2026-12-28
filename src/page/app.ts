@@ -21,6 +21,7 @@ import { rgb } from '/stage/looks/kit.js'
 import { sample, inks } from '/stage/kinetic/ink.js'
 import { openFilm } from '/stage/film.js'
 import { makeControls } from './controls.js'
+import { showUpdate } from './update.js'
 import { makeVersions } from './versions.js'
 import { versionOf } from '/shared/versions.js'
 
@@ -357,6 +358,7 @@ function idle(text?: string | null, press = false) {
 }
 
 const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = {
+  update: showUpdate,
   level(v) {
     ears.hear(v)
   },
@@ -592,6 +594,9 @@ typeReady().then(() => {
   window.aloud.on((...message) => {
     const [type, data] = message
     switch (type) {
+      case 'update':
+        hear.update(data)
+        break
       case 'hello':
         hear.hello(data)
         break

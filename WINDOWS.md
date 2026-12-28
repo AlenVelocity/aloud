@@ -6,6 +6,8 @@ You need 64-bit Windows and something that plays music, such as [Apple Music fro
 2. Open your music app and play a song.
 3. Run `Aloud.exe`. It isn’t signed, so Windows may warn: More info, then Run anyway.
 
+Keep Aloud in its own writable folder. From 0.2.0 onward, **Update and restart** replaces that folder when you approve an update. If Aloud finds extra files in it, it leaves the whole folder alone. In that case, unzip the [latest release](https://github.com/AlenVelocity/aloud/releases/latest) into a new folder. Settings and lyrics live separately.
+
 ## Which player
 
 Aloud sees what Windows’ own media controls see, the ones next to the volume. If your player is there, it is in the list you get by pressing its name beside the artist, or `p`. **Auto-switch** goes to a music app as soon as you start it. Browsers and other apps are only followed if you choose them. The titles of what plays in a browser are then looked up like any other song.

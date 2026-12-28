@@ -13,6 +13,8 @@ const finite = (value: unknown): value is number => typeof value === 'number' &&
 export function isPageMessage(args: unknown[]): args is Message<PageMessages> {
   const [type, value] = args
   switch (type) {
+    case 'update':
+      return args.length === 2 && (value === 'approve' || value === 'later' || value === 'releases')
     case 'ready':
     case 'close':
     case 'full':
