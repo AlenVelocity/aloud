@@ -86,7 +86,8 @@ The row count starts with a square-root estimate from total width and available 
 | `press` | Condensed where available, with a 0.87 horizontal factor on the featured row |
 | `rush` | Alternating row alignment outside hooks |
 | `fold` | End alignment with direction taken into account |
-| `caption` | Broad, mixed case, even scale for a second voice |
+
+A second voice is a caption: the same styles and the same capitals, at one even size and with 6 px more tracking, because every look draws something round its letters. It takes the condensed face when it is longer than 18 characters, and a second row once that makes it a good deal larger.
 
 [`place()` in the kit](../src/stage/looks/kit.ts) fits the rows to the box, reserves room for a reading, then returns pixel positions, baselines, scales, onsets and font data. `letters()` uses grapheme segmentation, keeping joined or right-to-left pieces whole. `ink()` can draw an outline by stroking onto a separate canvas and erasing the face with `destination-out`. That leaves a clean outside edge even where the font's strokes overlap. A bounded sprite cache saves repeating that work.
 
@@ -134,7 +135,7 @@ The [WebGL helper](../src/stage/looks/kit.ts) compiles GLSL ES 3 shaders, reflec
 
 ![Paper menu preview](../src/page/looks/paper.webp)
 
-[Paper](../src/stage/looks/paper.ts) is only 29 lines because [`openCast()`](../src/stage/kinetic/cast.ts) handles almost everything except paint. Paper clears an opaque Canvas 2D with the scene ground, sets the foreground once and supplies four callbacks. Lead and reading use solid ink. A backing voice uses an outline at `max(2 px, 0.75% of canvas height)` and echoes use 60% of that width. The ground flips halfway through the handover.
+[Paper](../src/stage/looks/paper.ts) is only 41 lines because [`openCast()`](../src/stage/kinetic/cast.ts) handles almost everything except paint. Paper clears an opaque Canvas 2D with the scene ground, sets the foreground once and supplies four callbacks. Lead and reading use solid ink. A backing voice uses an outline at `max(2 px, 0.75% of canvas height)`, filled with the paper so that its own echoes pass behind it. Echoes use 60% of that width. The ground flips halfway through the handover.
 
 The interesting part is shared with Prism. [`direct()`](../src/stage/kinetic/moves.ts) plans each scene using seeded choices. It gives hooks a stable key, discourages adjacent repeats, excludes costly scatter or drain effects on long lines and restricts the set for scenes shorter than 1.1 seconds. A repeated hook can still differ because the previous action and layout influence the result.
 
@@ -153,9 +154,11 @@ Overlapping voices get separate lanes. A simultaneous voice reserves space from 
 
 ![Prism menu preview](../src/page/looks/prism.webp)
 
-[Prism](../src/stage/looks/prism.ts) uses the same cast with a different pen. On a black offscreen canvas, additive blending puts the lead in red, plain text and outlines in green, and hollow interiors in blue. These channels are masks. They let one WebGL pass treat the singers differently.
+[Prism](../src/stage/looks/prism.ts) uses the same cast with a different pen. On a black offscreen canvas, additive blending puts the lead in red, plain text in green and the second voice in blue. These channels are masks. They let one WebGL pass treat the singers differently.
 
-The shader chooses rings, rays, halftone, bent stripes or bulging checks for the paper. Derivatives of the pattern soften a boundary by roughly a pixel. It samples the red mask along a depth vector 14 times to build a connected shadow, samples four more offsets for separate plates and uses the difference between two distant copies for a dotted echo. Finally it restores paper inside hollow letters and prints the sharp green and red faces on top.
+The shader chooses rings, rays, halftone, bent stripes or bulging checks for the paper. Derivatives of the pattern soften a boundary by roughly a pixel. It samples the red mask along a depth vector 14 times to build a connected shadow, samples four more offsets for separate plates and uses the difference between two distant copies for a dotted echo. Finally it prints the sharp green and red faces on top.
+
+The second voice is one flat colour from the cover, laid over a dark plate. The colour has to reach a contrast of 4 with the paper and is mixed towards the lightest or the darkest ink until it does. Each word knocks the two plates apart and breaks the colour up into dots, and both come back together within half a second.
 
 For moving type, depth contains the factor `min(1, 1.9 / rows) × (0.004 + 0.018w + 0.04w²)`, where `w` is Energy. Held notes and onsets amplify it. More rows reduce it so a shadow has less opportunity to cross nearby words. This is cheaper to author for arbitrary scripts than extruding glyph outlines into meshes. The tradeoff is uploading a full-size mask each draw and sampling it repeatedly across the screen.
 
@@ -163,9 +166,9 @@ For moving type, depth contains the factor `min(1, 1.9 / rows) × (0.004 + 0.018
 
 ![Dive menu preview](../src/page/looks/dive.webp)
 
-[Dive](../src/stage/looks/dive.ts) uses Canvas 2D. Its apparent depth comes from nesting successive planes of text. The next ground can literally be the current ink. That relationship must survive a turn, a seek, a hollow reply and the last line of the song.
+[Dive](../src/stage/looks/dive.ts) uses Canvas 2D. Its apparent depth comes from nesting successive planes of text. The next ground can literally be the current ink. That relationship must survive a turn, a seek, a reply and the last line of the song.
 
-1. **Plan stops.** `plan()` turns scenes into shots. Some timed lines break into words or phrase groups, with at least 360 ms between ordinary stops or 620 ms on long lines. A reading or unspaced writing keeps the whole line together. An early voice or answer with enough room can have its own hollow shot. Other voices move at another depth.
+1. **Plan stops.** `plan()` turns scenes into shots. Some timed lines break into words or phrase groups, with at least 360 ms between ordinary stops or 620 ms on long lines. A reading or unspaced writing keeps the whole line together. An early voice or answer with enough room can have its own shot. Other voices move at another depth.
 2. **Choose a passage.** A dive goes into a stroke, a roll adds a quarter-turn, a hole passes through a counter such as the middle of an O, and a pull reverses the nesting. A returning hook can pass through up to three copies of itself. A light/dark palette alternates while respecting the colour of the region the camera enters.
 3. **Find a real opening.** `chart()` draws a mask with its long edge at 640 px. A flood fill from the edges separates enclosed holes from exterior space. Summed-area tables let four array reads check whether a candidate rectangle lies entirely inside a region. The search tests the bounding box of the rotated footprint, uses seven binary-search steps for size and favours larger candidates. For fine notches it redraws a close-up of the chosen region and can shrink or replace the candidate. The centre of a letter's bounding box would often land on empty space.
 4. **Move about a fixed point.** A transform is `p ↦ a p + b` in complex coordinates. Multiplication by `a` rotates and scales. For the inverse of the nesting transform, the shared fixed point is `b / (1 − a)`. At progress `u`, the camera scales about this point by `exp(u log |a|)` and rotates by the corresponding fraction of the inverse turn. A 100× dive is 10× at halfway. Interpolating scale linearly would already be at 50.5× and spend most of the journey barely changing relative size.
@@ -179,6 +182,8 @@ The signs cover a fermata and quarter, eighth, sixteenth and thirty-second rests
 
 A narrow stroke takes a deeper zoom than a wide stroke. Giving each sign equal time would change perceived speed. `pace()` accumulates the actual logarithmic depths for this window, then inverts one eased distance curve by binary search to assign each sign its time. `steady()` blends 17 nearby camera samples in a common coordinate system, averaging log scale and unwrapped angle to round turns. Song or size changes invalidate geometry. Direct seeking stays possible because the path can be evaluated at any instant.
 
+A second voice has solid letters inside three rings of their own ink, each fainter than the one before. The rings leave one after another, go a little too far and come back. As the camera goes on into a letter they close again. Stroking type that large costs more than the rest of the frame, so every word prints its rings once, ahead of its cue, and a frame only scales the prints. Prints that are not on screen are dropped once there are 24 million pixels of them.
+
 ## Stretch
 
 ![Stretch menu preview](../src/page/looks/stretch.webp)
@@ -188,6 +193,8 @@ A narrow stroke takes a deeper zoom than a wide stroke. Giving each sign equal t
 The planner tries rows, columns, stairs, steps, bands, stacks, spirals and layouts dominated by one word. For suitable East Asian text it can stack glyphs vertically in columns read from the right. It scores distortion, minimum readable size, earlier layouts and seeded preferences. For a timed word, `swell()` searches a 9 × 9 grid of possible width and height fractions, then distributes the chosen share down the path from root to word. Remaining siblings split the leftover space.
 
 A spring computes `1 − exp(−as) × (cos(20s) + a/20 × sin(20s))`. Differences between successive spring values weight the cue layouts. The differences telescope to a total of one before tiny terms are removed. The code floors each share and normalises the siblings again after applying hold, drift and transition effects. If a reply inserts a 20% opening into a row split 60/40, the final widths are 48%, 20% and 32%. An independent scale animation on each word would overlap or leave holes.
+
+A reply wears the pair of colours the lead isn't wearing, in three tones so that neighbouring words stay apart. One of fewer than three words and 13 characters bounces: it is set again in two lower rows that open one after the other.
 
 Syllables can share a cell. A vowel heuristic avoids widening an isolated I into a block or assuming a final E carries a note. Joined words stay whole. Small kana and marks retain their relative height. Cells overpaint far edges by a pixel to close seams. A colour penalty discourages a light/dark inversion when adjacent cues are within 420 ms. A reading gets a strip, and compressed previous lines fill the area beneath. The planner recomputes the song when size changes. That shifts work away from steady frames and makes resizing a useful stress test.
 
@@ -212,7 +219,9 @@ The renderer then clears depth and draws the lead separately on a **56 × 10** b
 1. Canvas draws the full-size text mask, encoding relative onset in red and type height in green. For a measured hold it scans the lower 26% of a piece for an actual ink pixel to hang a drop from.
 2. The edge shader seeds relative offsets. A jump-flood pass checks neighbouring candidates at strides 128, 64, 32 down to 1. Storing local offsets preserves precision in half floats. A sign pass combines distance and mask coverage. Two blur passes filter only the height for lighting. A final pass estimates normals from neighbouring heights.
 3. Two slots hold current and upcoming lines. The working texture dimensions divide by `ceil(sqrt(width × height / 1,100,000))`, with a minimum divisor of one. A generator yields between preparation passes for the next line. A cut or an imminent transition may force the rest to run at once.
-4. The final pass warps both fields, bounds distant contributions so thin strokes survive, and moves normals through the coordinate change using screen derivatives. A procedural horizon, bright strip and return light create reflections. Beads and threads join the silhouette. A separate mask and reserved region keep hollow replies clear.
+4. The final pass warps both fields, bounds distant contributions so thin strokes survive, and moves normals through the coordinate change using screen derivatives. A procedural horizon, bright strip and return light create reflections. Beads and threads join the silhouette. A reserved region keeps the beads out of the replies.
+
+Replies get a field of their own, cast in a second metal from the third pair on the cover. They rise as a bead, swell past their shape and settle. Every word also sends three rings over the ground, which are thin bands of equal distance to the type. They need to know when the nearest word was sung, and that changes abruptly halfway between two words, so a small blurred copy of the onsets lets the rings of one word run into those of the next. A line that only the backing voices sing is cast in the second metal as a whole.
 
 Pouring, entering from both sides, rising and stretching come from the coordinate functions. No liquid volume or pressure is simulated. A fluid solver could produce richer splashes, but would also need a way to converge back to the precise next glyph shape on cue. Here the destination is already a field. The price is many GPU passes at a cold start and a dependency on renderable half-float targets.
 
@@ -226,6 +235,8 @@ A point's rank comes from its vertex ID. That same rank selects a source and des
 
 Live hits lift a fraction of the grains and treble shakes upper edges. Energy increases rapidly above the midpoint. The main draw uses up to **327,680 points**, with an additional 15% of the main count per active reply. Stationary grains are suppressed where the crisp print already supplies coverage. The four-entry cache bounds stored masks. Compared with integrating velocities on every frame, fixed ranks allow a seek directly into a flight. They also mean grains can cross without collision or conservation of mass.
 
+The second voice is never pressed solid. Its print is drawn by a shader as three layers of cells that don't line up. Each cell holds one grain, asks the mask what is written where that grain came from and takes the answer. A word throws its grains apart and they fall back into place. Most stay close, because the word has to be readable at once. They are blown off again as the voice stops.
+
 ## Trails
 
 ![Trails menu preview](../src/page/looks/trails.webp)
@@ -235,6 +246,8 @@ Live hits lift a fraction of the grains and treble shakes upper edges. Energy in
 A shader pulls the previous impression through spin, stretch, shear, waves and folds. The other voice can turn in the opposite direction. Eight samples sweep the space between impressions to reduce stair-stepping. A held word pulls the vanishing point toward itself. The final pass quantises age into bands of colour, clears the text margin and prints the current sharp face. Storing age lets a palette change recolour the entire trail without mixing old RGB values into mud.
 
 A normal frame subdivides elapsed time into steps no longer than 21 ms. A reset builds 14 impressions at 74 ms each, about 1.04 seconds of synthetic history from the current layout. This gives a useful immediate picture after a seek. The echoes need not be identical to those from uninterrupted playback.
+
+The second voice drags a short trail of its own: seven copies of the face behind it in the bands of the palette. It shoots out on every word and swings a little afterwards.
 
 ## Melt
 
@@ -298,7 +311,7 @@ npm run look -- bench liquid --size=2560x1440 --frames=600
 
 - [Kinetic tests](../test/kinetic.test.mts) cover movement endpoints, typography and word boundaries. [General tests](../test/looks.test.mts) check the registry, Auto, colours, frame behaviour and several Dive paths. [Dive](../test/look-dive.test.mts), [Stretch](../test/look-stretch.test.mts) and [Coil](../test/look-coil.test.mts) also test their geometry and choreography separately.
 - [The CLI](../tools/look.mts), [Electron runner](../tools/look-main.mts) and [render page](../tools/look-page.ts) use the real modules with a fixture. Pass one of the 13 canvas IDs. Auto and Lyrics need their own hosts. For sheets, `--quiet` removes the pretend signal, letting fallback logic run. `--silent` supplies an explicitly live signal of zero. `--still` exercises the settled branch. The sheet normally warms up 750 ms before each sample. Use `--warm=0` and widely separated samples to expose cold seeks.
-- The benchmark forces a one-pixel readback each frame, then reports median, p95, worst and a GL error value. It measures synchronous drawing and readback under that harness. The desktop also has composition, controls and IPC costs. A 60 Hz frame budget is about 16.7 ms. Inspect the worst results around a resize, scene change or fresh shader compilation.
+- The benchmark forces a one-pixel readback each frame, then reports median, p95, worst and a GL error value. A 2D canvas is copied into a texture first and read from there. Reading it directly makes Chromium move it to the CPU, and the numbers then say little about the app. It measures synchronous drawing and readback under that harness. The desktop also has composition, controls and IPC costs. A 60 Hz frame budget is about 16.7 ms. Inspect the worst results around a resize, scene change or fresh shader compilation.
 - For a new renderer, [`blank.ts`](../src/stage/looks/blank.ts) is the smallest example and has no picker entry. Register the ID and capabilities, provide a preview, and decide separately whether it belongs in Auto or the [website list](../site/src/looks.ts). The registry test currently expects exactly 15 entries. Check a long joined word, mixed direction, two overlapping answers, a line without word times, a sustained release, a cold seek, reduced motion and a resize. A correct timeline can still produce a clipped glyph.
 
 [Continue with the website](site.md) / [Guide](README.md)

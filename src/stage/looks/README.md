@@ -42,7 +42,7 @@ A look is one way of putting a song on the whole screen. Each renderer owns its 
 1. The picture follows from `t`. People seek, and the same second has to look the same. Use `kit.rand(seed, n)`, never `Math.random()`. A look that needs its own last frame has to clear on `cut` and look right within half a second.
 2. A line can be read the moment it is sung. Bring things in before the cue, in the gap, never after it. A word must be legible 60 ms after its `t`. The last line must not stay in the way.
 3. Only real word times drive a word. A line without `words` arrives together.
-4. The second voice is hollow, the lead is solid. That is how Aloud shows brackets, so the brackets themselves are gone. `under` shares the screen with the lead, `answer` rings out from behind it once it is done, `before` leads into it.
+4. The second voice is made of something else than the lead, and each look has its own something: an outline in Paper, loose grains in Dust, another metal in Liquid. It has the capitals and the typeface of the lead (`place()` with `voice: 2` and the `style` of its line) and it pops on every word. That is how Aloud shows brackets, so the brackets themselves are gone. `under` shares the screen with the lead, `answer` rings out from behind it once it is done, `before` leads into it.
 5. Always legible: strong contrast between the letters and what is behind them, nothing drawn across the words being sung, no letters clipped or overlapping.
 6. No more than three full-screen flashes a second.
 7. 60 frames a second at 2560 x 1440 on a laptop.

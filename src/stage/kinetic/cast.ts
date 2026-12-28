@@ -15,7 +15,8 @@ type Paint = (piece: Piece) => void
 interface Pen {
   lead: Paint
   voice: Paint
-  ring: Paint
+  /** The echoes a reply sends out. Leave it out if the look has its own way to do that. */
+  ring?: Paint
   flat: Paint
 }
 type Cue = Pick<Act, 'enter' | 'leave' | 'live' | 'dir'> & { build?: boolean }
@@ -317,7 +318,9 @@ export function openCast(ctx: CanvasContext) {
       if (still ? t < v.t || t >= v.end : t < v.t - 0.12 || t >= v.end) continue
       const high = strip.h / company[index].shelves,
         space = { ...strip, y: strip.y + v.lane * high, h: high * 0.9 }
-      const reply = setting(v, space, { voice: 2 }),
+      // Set like the line it belongs to, also when it runs on into the next one.
+      const { style, align } = looks(record.scenes[v.of ?? index] ?? line)
+      const reply = setting(v, space, { voice: 2, style, align }),
         n = Math.round(v.t * 100)
       const turn = {
         enter: VOICE[Math.floor(rand(record.seed, n) * VOICE.length)],
@@ -342,7 +345,8 @@ export function openCast(ctx: CanvasContext) {
     }
   }
   // A reply rings: the same outline again, larger and fainter.
-  function rings(line: Line, set: CastLayout, t: number, from: number, pen: Pen) {
+  function rings(line: Line, set: CastLayout, t: number, from: number, { ring }: Pen) {
+    if (!ring) return
     for (let j = 3; j; j--) {
       const q = (t - from - j * 0.09) / 0.8
       if (q <= 0 || q >= 1) continue
@@ -350,7 +354,7 @@ export function openCast(ctx: CanvasContext) {
       ctx.save()
       ctx.globalAlpha *= 0.6 * (1 - q)
       hang(ctx, { sx: z, sy: z }, set.x, set.y + set.h, set.w, set.h)
-      for (const p of set.pieces) if (!line.words || t >= p.onset + j * 0.09) pen.ring(p)
+      for (const p of set.pieces) if (!line.words || t >= p.onset + j * 0.09) ring(p)
       ctx.restore()
     }
   }
@@ -419,6 +423,13 @@ export function openCast(ctx: CanvasContext) {
             : Math.exp(-(t - onset) * 6) * (t >= onset ? 1 : 0) * (onset === on.t ? 1 : 0.55),
         hold: still ? 0 : Math.max(0, ...(on.words || []).map((w) => sustain(w, t))),
         reply: Math.max(voices, on.aside ? 0.8 : 0),
+        // How fresh the last word of the other singers is.
+        pop: still
+          ? 0
+          : [...frame.voices, ...(on.aside ? [on] : [])].reduce((n, v) => {
+              const at = (v.words ?? []).reduce((at, w) => (w.t <= t ? Math.max(at, w.t) : at), v.t)
+              return t < at ? n : Math.max(n, Math.exp(-(t - at) * 5.5) * (at === v.t ? 1 : 0.6))
+            }, 0),
       }
     },
   }

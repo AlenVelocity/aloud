@@ -91,7 +91,7 @@ export function ownSong(touch: boolean) {
 
 /**
  * The visitor's line in the visitor's own time. Onsets are absolute seconds.
- * Aloud answers with the end of it, hollow, in the same rhythm.
+ * Aloud answers with the end of it, in the same rhythm.
  */
 export const REPS: RendererId[] = ['stretch', 'prism', 'dive', 'dust', 'coil', 'paper', 'liquid', 'trails']
 export function yourSong(text: string, onsetsSeconds: number[], untilSeconds: number) {

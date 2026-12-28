@@ -292,9 +292,22 @@ test('every arrival ends in place and every exit starts from it', () => {
       }
 })
 
+test('a second voice is set like the lead: in capitals, and in two rows before it gets tiny', () => {
+  const { ctx } = surface()
+  const lay = (text: string, caption: boolean) => compose(ctx, { text }, 'rush', 6, caption)
+  const said = (text: string, caption: boolean) =>
+    lay(text, caption)
+      .rows.flatMap((r) => r.runs.map((p) => p.text))
+      .join(' ')
+  assert.equal(said('oh yeah', true), 'OH YEAH')
+  assert.equal(said('Hold on (hold on)', true), said('Hold on (hold on)', false))
+  assert.equal(lay('oh yeah', true).rows.length, 1)
+  assert.ok(lay('on and on and on and on and on until the morning light comes in', true).rows.length > 1)
+})
+
 test('a held word takes space from its neighbours without expanding the row', () => {
   const { ctx } = surface()
-  const r = compose(ctx, sample.lines[0], 'caption', 6).rows[0]
+  const r = compose(ctx, sample.lines[0], 'rush', 6, true).rows[0]
   let edge = 0
   typeset(
     ctx,

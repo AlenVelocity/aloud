@@ -1,4 +1,4 @@
-import type { LookView, Piece } from './types.js'
+import type { LookView, Piece, Ink } from './types.js'
 import { openCast } from '../kinetic/cast.js'
 import { ink } from './kit.js'
 
@@ -9,11 +9,18 @@ export const context = '2d'
 export function open(canvas: HTMLCanvasElement): LookView {
   const ctx = canvas.getContext('2d', { alpha: false })!,
     cast = openCast(ctx)
-  let width = 0
+  let width = 0,
+    pair: Ink
   const pen = {
     lead: (p: Piece) => ink(ctx, p),
     flat: (p: Piece) => ink(ctx, p),
-    voice: (p: Piece) => ink(ctx, p, width),
+    // Cut out of the same paper, so its own echoes pass behind it.
+    voice(p: Piece) {
+      ctx.fillStyle = pair.ground
+      ink(ctx, p)
+      ctx.fillStyle = pair.type
+      ink(ctx, p, width)
+    },
     ring: (p: Piece) => ink(ctx, p, width * 0.6),
   }
   return {
@@ -22,7 +29,7 @@ export function open(canvas: HTMLCanvasElement): LookView {
       const { w, h } = frame
       width = Math.max(2, h * 0.0075)
       // The paper turns over halfway through a change of line, not on top of a word.
-      const pair = frame.ink[cast.colour(frame)]
+      pair = frame.ink[cast.colour(frame)]
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.fillStyle = pair.ground
       ctx.fillRect(0, 0, w, h)

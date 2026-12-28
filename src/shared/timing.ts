@@ -171,7 +171,8 @@ function split(line: DisplayLine): { line: DisplayLine; echoes: Echo[] } {
       .filter((c) => c.aside)
       .map((c) => ({
         text: c.text,
-        romaji: c.romaji,
+        // A reply that is in Latin letters already needs no reading.
+        romaji: c.romaji.toLowerCase() === c.text.toLowerCase() ? '' : c.romaji,
         agent: line.agent,
         inline: true,
         t: c.t,

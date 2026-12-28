@@ -63,14 +63,7 @@ export function openPaint(c: CanvasRenderingContext2D) {
     } else c.fillText(g.ch, 0, 0)
   }
 
-  const RING = [
-    [0.85, 0.85],
-    [-0.85, 0.85],
-    [0.85, -0.85],
-    [-0.85, -0.85],
-  ]
-
-  function drawCell(q: Cell, colours: string[][], t: number, m: Transform, hollow?: boolean, plan?: Plan) {
+  function drawCell(q: Cell, colours: string[][], t: number, m: Transform, plan?: Plan) {
     const { leaf } = q
     let { x, y, w, h } = q
     const tone = colours[leaf.tone] ?? colours[0]
@@ -129,34 +122,21 @@ export function openPaint(c: CanvasRenderingContext2D) {
       v = list.map((g, i) => (leaf.stack ? 1 / g.a : g.a) * pull(i + from)),
       all = sum(v)
     let p = 0
-    const line = hollow || leaf.hollow ? Math.max(1.5, Math.min(W, H) * 0.0085) : 0
     const spots = list.map((g, i): Rect => {
       const s = (room * v[i]) / all,
         r: Rect = leaf.stack ? [x, y + p, w, s] : [x + p, y, s, h]
       p += s + gap
       return r
     })
-    if (!line) {
-      c.fillStyle = tone[1]
-      list.forEach((g, i) => stamp(g, ...spots[i], m, leaf.stack && g.turn))
-      return
-    }
-    // Hollow: the letter a little larger all round, then cut back out. Moving
-    // copies keeps the line the same width however far the letter is pulled.
     c.fillStyle = tone[1]
-    const l = (i: number) => Math.min(line, spots[i][2] * 0.09, spots[i][3] * 0.09)
-    list.forEach((g, i) => {
-      const [a, b, d, e] = spots[i],
-        z = l(i)
-      for (const [ox, oy] of RING)
-        stamp(g, a + z + ox * z, b + z + oy * z, d - 2 * z, e - 2 * z, m, leaf.stack && g.turn)
-    })
-    c.fillStyle = tone[0]
-    list.forEach((g, i) => {
-      const [a, b, d, e] = spots[i],
-        z = l(i)
-      stamp(g, a + z, b + z, d - 2 * z, e - 2 * z, m, leaf.stack && g.turn)
-    })
+    list.forEach((g, i) => stamp(g, ...spots[i], m, leaf.stack && g.turn))
+  }
+
+  // The other singers wear the pair the lead is not wearing: as it is, a shade
+  // deeper, and turned inside out.
+  const others = (colour: number) => {
+    const [v] = tones[colour === 1 ? 0 : 1]
+    return [v, [blendOf(v[0]), v[1]], [v[1], v[0]]]
   }
 
   function drawCells(list: PaintCell[], t: number, m: Transform = PLAIN, clip?: Rect) {
@@ -190,7 +170,12 @@ export function openPaint(c: CanvasRenderingContext2D) {
           continue
       }
       const plan = q.leaf.plan
-      drawCell(q, plan ? tones[plan.scene.colour] : tones.voice, t, m, plan?.scene.aside, plan)
+      const own = !plan
+        ? tones.voice
+        : plan.scene.aside
+          ? others(plan.scene.colour)
+          : tones[plan.scene.colour]
+      drawCell(q, own, t, m, plan)
     }
   }
 
@@ -253,7 +238,7 @@ export function openPaint(c: CanvasRenderingContext2D) {
     stamp,
     face,
     drawCells,
-    blendOf,
+    others,
     begin(
       ink: Ink[],
       width: number,

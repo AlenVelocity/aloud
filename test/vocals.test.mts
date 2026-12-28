@@ -150,6 +150,14 @@ test('a bracket with no word times keeps its order, and a whole bracketed line s
   assert.deepEqual([lines[1].text, lines[1].aside], ['Echo, echo', true])
 })
 
+test('a reply in Latin letters is not spelled out again under itself', () => {
+  const { lines, vocals } = voices(
+    { lines: [{ text: 'ドキドキ (Heart Heart)', romaji: 'dokidoki (heart heart)', t: 0, end: 4 }] },
+    10,
+  )
+  assert.deepEqual([lines[0].romaji, vocals[0].text, vocals[0].romaji], ['dokidoki', 'Heart Heart', ''])
+})
+
 test('readings, repeat marks and straddling words are not mistaken for a second voice', () => {
   for (const text of ['運命(さだめ)の人', 'Again (x2)', 'Plain line']) {
     const { lines, vocals } = voices({ lines: [{ text, t: 0, end: 4 }] }, 5)

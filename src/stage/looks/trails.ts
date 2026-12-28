@@ -15,10 +15,13 @@ import { screen, place, ink, rgb, rand, smooth, sustain, mix } from './kit.js'
 const maxHistorySide = 1280
 interface Impression {
   p: Piece & { onset?: number }
-  hollow?: boolean
+  other?: boolean
   reading?: boolean
 }
 type Cue = ReturnType<typeof plan>[number]
+// The second voice drags a trail of its own: the word again and again behind
+// itself, a dye for each step. It shoots out when they come in and swings round.
+//
 // Two printing plates. Each carries coverage and the age of the ink, never
 // colour. The last pass cuts the still-wet print into flat bands.
 
@@ -80,10 +83,11 @@ const print = `
 in vec2 uv;
 out vec4 result;
 uniform sampler2D page, history;
-uniform vec3 paper, type, first, second, third;
+uniform vec3 paper, type, first, second, third, loud;
 uniform vec2 pivot, aspect;
 uniform float facets, turn;
 uniform float scale, passes, density, fold, clock, tunnel;
+uniform vec2 drag;
 
 float edge(float x, float a, float w) {
   return smoothstep(a-w,a+w,x);
@@ -122,6 +126,10 @@ void main() {
     c = mix(c,second,texture(page,at-shift).r);
   }
   c = mix(c,paper,glyph.a);
+  for (int i=7;i>=1;i--) {
+    float there = texture(page,at-drag*float(i)).g;
+    c = mix(c, i>5 ? first : i>3 ? third : i>1 ? loud : paper, there);
+  }
   c = mix(c,type,max(glyph.r,glyph.g));
   result = vec4(c,1.);
 }`
@@ -218,13 +226,13 @@ function plate(
 ) {
   const { box, voices, still, t } = f
   const items: Impression[] = []
-  function add(part: Line, area: Box, options: NonNullable<Parameters<typeof place>[3]>, hollow?: boolean) {
+  function add(part: Line, area: Box, options: NonNullable<Parameters<typeof place>[3]>, other?: boolean) {
     const key = [part.text, part.t, area.y, area.h, options.voice, options.style, options.stretch].join('|')
     if (!cache.has(key)) cache.set(key, place(c, part, area, options))
     const set = cache.get(key)!
     for (const p of set.pieces) {
       if (still || !p.word || t >= p.onset || (t < part.t && p.onset === set.pieces[0].onset))
-        items.push({ p, hollow })
+        items.push({ p, other })
     }
     for (const p of set.reading) items.push({ p, reading: true })
   }
@@ -237,7 +245,7 @@ function plate(
     add(
       v,
       { ...box, y: box.y + top * box.h + height * i, h: height * 0.96 },
-      { voice: share ? 2 : 1, style: 'orbit', stretch: share ? 0.94 : 0.84 },
+      { voice: share ? 2 : 1, style: share ? cue.style : 'orbit', align: 0.5, stretch: share ? 0.9 : 0.8 },
       true,
     ),
   )
@@ -247,17 +255,17 @@ function plate(
 // Red and green separate the singers. Blue marks the newest word, and
 // alpha gives the whole lockup its clear margin. Upload only on a change.
 function paint(c: CanvasContext, items: Impression[], w: number, h: number) {
-  const onset = Math.max(...items.map(({ p, hollow }) => (!hollow && p.word ? p.onset! : -Infinity)))
+  const onset = Math.max(...items.map(({ p, other }) => (!other && p.word ? p.onset! : -Infinity)))
   const unit = Math.min(w, h)
   c.clearRect(0, 0, w, h)
   c.lineJoin = 'round'
   c.strokeStyle = c.fillStyle = '#000'
-  for (const { p, hollow, reading } of items) {
-    margin(c, p, Math.max(2, Math.min(unit * 0.03, p.h * (hollow ? 0.18 : reading ? 0.28 : 0.125))))
+  for (const { p, other, reading } of items) {
+    margin(c, p, Math.max(2, Math.min(unit * 0.03, p.h * (other ? 0.18 : reading ? 0.28 : 0.125))))
   }
-  for (const { p, hollow } of items) {
-    c.fillStyle = c.strokeStyle = hollow ? '#0f0' : p.onset === onset ? '#f0f' : '#f00'
-    ink(c, p, hollow ? Math.max(1.2, p.h * 0.047) : 0)
+  for (const { p, other } of items) {
+    c.fillStyle = other ? '#0f0' : p.onset === onset ? '#f0f' : '#f00'
+    ink(c, p)
   }
 }
 
@@ -333,7 +341,7 @@ export function open(canvas: HTMLCanvasElement): LookView {
     frozen = still
     const age = t - line.t
     const phase = rig.phase + (still ? line.t : t) * 0.68
-    const active = !still && items.find(({ p, hollow }) => !hollow && sustain(p.word, t))?.p
+    const active = !still && items.find(({ p, other }) => !other && sustain(p.word, t))?.p
     const hold = active ? sustain(active.word, t) : 0
     const power = (0.42 + 1.12 * wild) * (line.title ? 1.45 : line.hook ? 1.2 : 1)
     const release = Math.min(line.until, cue.answer?.t ?? Infinity)
@@ -396,6 +404,19 @@ export function open(canvas: HTMLCanvasElement): LookView {
       past = next
       next = swap
     }
+    // Out in one go, back to half, and always down, away from the lead.
+    const since = still
+      ? 9
+      : t -
+        Math.max(
+          line.aside ? line.t : -9,
+          ...voices.map((v) => v.t),
+          ...voices.flatMap((v) => (v.words ?? []).filter((x) => x.t <= t).map((x) => x.t)),
+        )
+    const reach =
+      0.0078 * (0.6 + 0.8 * wild) * (1 - Math.exp(-14 * since)) * (1 + 1.1 * Math.exp(-4.5 * since))
+    const lean = still ? 0.6 : 1.15 * Math.sin(phase * 1.9)
+    const drag = [(reach * Math.sin(lean)) / aspect[0], (-reach * Math.cos(lean)) / aspect[1]]
     const index = line.colour
     const paper = rgb(inks[index].ground),
       type = rgb(inks[index].type)
@@ -419,7 +440,9 @@ export function open(canvas: HTMLCanvasElement): LookView {
       first: shade(rgb(opposite.type), 0.42),
       second: shade(rgb(opposite.ground), 0.78),
       third: shade(type, 0.28),
+      loud: rgb(opposite.ground),
       scale: entry === 'tunnel' ? 1 - 0.21 * start : entry === 'reverse' ? 1 - 0.35 * start : 1,
+      drag,
       passes: entry === 'print' ? 1.4 * impact : 0,
     })
     gpu.fill()
