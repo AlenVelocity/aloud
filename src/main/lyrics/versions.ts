@@ -49,12 +49,13 @@ export function group(records: Candidate[]) {
  * Gives Aloud's own pick as well, for a song that has been using something else since before it had one.
  */
 export async function findVersions(song: Recording, known: Version[], signal?: AbortSignal) {
-  const { list, clue } = await find(song, signal)
+  const found = await find(song, signal),
+    { list, length, as } = found
   // One that was chosen earlier stays in its place among the others.
   const versions = known.filter((v) => v.id === 'aloud' || v.id === 'file'),
     chosen = known.filter((v) => !versions.includes(v))
   if (!versions.some((v) => v.id === 'aloud')) {
-    const pick = await settleOn(song, list, clue, signal)
+    const pick = await settleOn(song, found, signal)
     if (usable(pick)) versions.unshift({ id: 'aloud', lyrics: pick })
   }
   const like = (lyrics: TimedLyrics) => (v: Version) =>
@@ -65,12 +66,14 @@ export async function findVersions(song: Recording, known: Version[], signal?: A
   const uploads = group(candidates(list)).slice(0, maximumVersions + known.length)
   await addWords(uploads, signal)
   for (const r of uploads) {
-    const got = choose([r], song.dur, { title: bare(song.name) })
+    const got = choose([r], length ?? song.dur, { title: bare(song.name) })
     if (!got) continue
     const lyrics: TimedLyrics = {
       kind: 'timed',
       timingVersion: TIMING_VERSION,
       sync: got.sync,
+      ...(length ? { length } : {}),
+      ...(as ? { as } : {}),
       lines: got.lines,
       from: r.id,
     }
@@ -82,7 +85,12 @@ export async function findVersions(song: Recording, known: Version[], signal?: A
   if (!versions.some((v) => v.lyrics.kind === 'timed'))
     for (const r of list) {
       if (r.timed || r.lines.length < minimumLines) continue
-      const lyrics: Usable = { kind: 'untimed', from: r.id, lines: r.lines.map(({ text }) => ({ text })) }
+      const lyrics: Usable = {
+        kind: 'untimed',
+        from: r.id,
+        ...(as ? { as } : {}),
+        lines: r.lines.map(({ text }) => ({ text })),
+      }
       const text = wording(lyrics)
       if (!versions.some((v) => wording(v.lyrics) === text)) versions.push({ id: 'lrclib:' + r.id, lyrics })
     }

@@ -96,6 +96,8 @@ test('the last player with a song is written down once, not with every report', 
   d.players.heard({ from: 'Chrome', app: 'Google Chrome' }, false)
   for (const from of [undefined, 'Spotify.exe', 'Spotify.exe', undefined, 'Spotify.exe'])
     d.players.heard({ from, app: from }, true)
+  // a browser is never the one to open
+  d.players.heard({ from: 'Chrome', app: 'Google Chrome', web: true }, true)
   assert.equal(d.settings.last, 'Spotify.exe')
   assert.equal(d.saves, 1)
 })
@@ -153,6 +155,9 @@ test('reports name their player, and an older helper that doesn’t is still und
   assert.ok(state?.type === 'state')
   assert.deepEqual([state.from, state.app], ['Chrome', 'Google Chrome'])
   assert.deepEqual(state.can, { seek: true, whole: false, next: false, back: false })
+  assert.equal(state.web, false)
+  const site = decodeReport('{"type":"state","state":"playing","from":"Chrome","web":true}')
+  assert.equal(site?.type === 'state' && site.web, true)
   const old = decodeReport('{"type":"state","state":"playing"}')
   assert.ok(old?.type === 'state')
   assert.deepEqual([old.from, old.app, old.can], [undefined, undefined, undefined])

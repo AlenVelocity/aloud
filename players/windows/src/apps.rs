@@ -41,6 +41,10 @@ pub fn music(id: &str) -> Option<usize> {
     MUSIC.iter().position(|m| id.split(['.', '!', '_', '\\', '/']).any(|part| m.words.iter().any(|w| part.starts_with(w))))
 }
 
+/// Whether it is there for music: one of those, or its site as an app of its own, which a browser can install. The id of one of
+/// those says nothing, so it goes by the `name` it has in the Start menu.
+pub fn for_music(id: &str, name: &str) -> bool { music(id).or_else(|| music(name)).is_some() }
+
 /// A name for a program that Windows has none for.
 pub fn plain_name(id: &str) -> String {
     let file = id.rsplit(['\\', '/']).next().unwrap_or(id);
@@ -52,10 +56,13 @@ pub fn plain_name(id: &str) -> String {
 }
 
 /// A program that has something to play, as Windows lists it.
-pub struct Open<'a> { pub id: &'a str, pub playing: bool, pub video: bool }
+pub struct Open<'a> { pub id: &'a str, pub playing: bool, pub video: bool, pub music: bool }
 
 /// Between two songs an app may stop for a moment. That is no reason to go to another one, and coming back is not a new start.
 const GAP: f64 = 1.5;
+
+/// From one video to the next a browser has nothing to play for a second or two. It is waited for this long.
+const AWAY: f64 = 5.0;
 
 /// Follows the music app that started last. One that is chosen in Aloud comes first until another music app starts, and one to stay
 /// with comes first for as long as it is open.
@@ -68,6 +75,10 @@ pub struct Follow {
     pub last: Option<String>,
     /// When each one started, and when it was last seen to play.
     heard: HashMap<String, (f64, f64)>,
+    /// The browser that was followed, and when it was last there.
+    site: Option<(String, f64)>,
+    /// It is gone, but may come back in a moment. Until then nothing has changed.
+    pub away: bool,
 }
 impl Follow {
     /// Somebody chose this one, at the moment `n`.
@@ -82,6 +93,12 @@ impl Follow {
             t.1 = n;
         }
         let i = self.choose(open, n);
+        self.away = self.site.as_ref().is_some_and(|(id, at)| {
+            let wanted = self.stay.as_ref() == Some(id) || self.stay.is_none() && self.chosen.as_ref().is_some_and(|c| c.0 == *id);
+            wanted && n - at < AWAY && !open.iter().any(|o| o.id == id)
+        });
+        if self.away { return None }
+        self.site = i.filter(|i| !open[*i].music).map(|i| (open[i].id.into(), n));
         if let Some(i) = i { if self.last.as_deref() != Some(open[i].id) { self.last = Some(open[i].id.into()) } }
         i
     }
@@ -95,7 +112,7 @@ impl Follow {
         let find = |id: &Option<String>| open.iter().position(|o| Some(o.id) == id.as_deref());
         if let Some(i) = find(&self.stay) { return Some(i) }
         // the one it was on comes first, so nothing changes when there is nothing to choose between
-        let fit: Vec<usize> = find(&self.last).into_iter().chain(0..open.len()).filter(|i| music(open[*i].id).is_some() && !open[*i].video).collect();
+        let fit: Vec<usize> = find(&self.last).into_iter().chain(0..open.len()).filter(|i| open[*i].music && !open[*i].video).collect();
         let mut best: Option<(usize, f64)> = None;
         for &i in &fit {
             let Some((began, last)) = self.heard.get(open[i].id) else { continue };
@@ -114,8 +131,8 @@ mod tests {
     use super::*;
     const APPLE: &str = "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App";
     const SPOTIFY: &str = "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify";
-    fn on(id: &str) -> Open<'_> { Open { id, playing: true, video: false } }
-    fn off(id: &str) -> Open<'_> { Open { id, playing: false, video: false } }
+    fn on(id: &str) -> Open<'_> { Open { id, playing: true, video: false, music: music(id).is_some() } }
+    fn off(id: &str) -> Open<'_> { Open { playing: false, ..on(id) } }
     fn pick<'a>(f: &mut Follow, open: &[Open<'a>], n: f64) -> Option<&'a str> { f.pick(open, n).map(|i| open[i].id) }
 
     #[test] fn music_apps_are_known_by_their_ids() {
@@ -125,6 +142,13 @@ mod tests {
             ("{6D809377-6AF0-444B-8957-A3773F02200E}\\foobar2000\\foobar2000.exe", "foobar2000"), ("com.github.th-ch.youtube-music", "YouTube Music"),
             ("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic", "Media Player"), ("AppleInc.iTunes_nzyj5cx40ttqa!iTunes", "iTunes")] { assert_eq!(name(id), Some(is), "{id}") }
         for id in ["Chrome", "MSEdge", "Chrome.UserData.Default", "308046B0AF4A39CB", "VideoLAN.VLC_paz6r1rewnh0a!App", "com.decider.app", ""] { assert_eq!(name(id), None, "{id}") }
+    }
+    #[test] fn a_music_site_can_be_an_app() {
+        for (id, name, is) in [("Chrome._crx_cinhimbnkkaeohfgghhklpknlkffjgod", "YouTube Music", true), ("music.youtube.com-2D9ED3D2_pd8mbgmqs65xy!App", "YouTube Music", true),
+            ("Chrome._crx_pjibgclleladliembfgfagdaldikeohf", "Spotify", true), ("Chrome._crx_agimnkijcaahngcdmfeangaknmldooml", "YouTube", false),
+            ("Chrome", "Google Chrome", false), (SPOTIFY, "Spotify", true)] { assert_eq!(for_music(id, name), is, "{id}") }
+        let site = Open { id: "Chrome._crx_cinhimbnkkaeohfgghhklpknlkffjgod", playing: true, video: false, music: true };
+        assert_eq!(pick(&mut Follow::default(), &[off(APPLE), on("Chrome"), site], 0.0), Some("Chrome._crx_cinhimbnkkaeohfgghhklpknlkffjgod"));
     }
     #[test] fn names_for_the_rest() {
         for (id, is) in [("vlc.exe", "vlc"), ("C:\\Apps\\Odd One\\odd.EXE", "odd"), ("com.example.Player", "Player"), ("308046B0AF4A39CB", "Browser"), ("Maker.Thing_abc!App", "Thing"), ("", "Another app")] { assert_eq!(plain_name(id), is) }
@@ -178,14 +202,32 @@ mod tests {
         f.stay = Some("Chrome".into());
         assert_eq!(pick(&mut f, &[off("Chrome"), on(SPOTIFY)], 2.0), Some("Chrome"));
         // closed, and open again
-        assert_eq!(pick(&mut f, &[on(SPOTIFY)], 3.0), Some(SPOTIFY));
-        assert_eq!(pick(&mut f, &[on(SPOTIFY), off("Chrome")], 4.0), Some("Chrome"));
+        assert_eq!(pick(&mut f, &[on(SPOTIFY)], 8.0), Some(SPOTIFY));
+        assert_eq!(pick(&mut f, &[on(SPOTIFY), off("Chrome")], 9.0), Some("Chrome"));
         f.stay = None;
-        assert_eq!(pick(&mut f, &[on("Chrome"), off(SPOTIFY)], 9.0), Some(SPOTIFY));
+        assert_eq!(pick(&mut f, &[on("Chrome"), off(SPOTIFY)], 14.0), Some(SPOTIFY));
+    }
+    #[test] fn a_browser_is_gone_for_a_moment_between_two_videos() {
+        for stay in [true, false] {
+            let mut f = Follow::default();
+            if stay { f.stay = Some("Chrome".into()) } else { f.turn("Chrome", 0.0) }
+            assert_eq!(pick(&mut f, &[on("Chrome"), off(APPLE)], 1.0), Some("Chrome"));
+            for n in [2.0, 3.0, 5.5] { assert_eq!((pick(&mut f, &[off(APPLE)], n), f.away), (None, true), "{n}") }
+            assert_eq!((pick(&mut f, &[on("Chrome"), off(APPLE)], 5.8), f.away), (Some("Chrome"), false));
+            // and then it is closed
+            assert_eq!((pick(&mut f, &[off(APPLE)], 7.0), f.away), (None, true));
+            assert_eq!((pick(&mut f, &[off(APPLE)], 11.0), f.away), (Some(APPLE), false));
+        }
+        // another choice is not held up
+        let mut f = Follow::default();
+        f.turn("Chrome", 0.0);
+        assert_eq!(pick(&mut f, &[on("Chrome"), off(APPLE)], 1.0), Some("Chrome"));
+        f.turn(APPLE, 1.5);
+        assert_eq!(pick(&mut f, &[off(APPLE)], 2.0), Some(APPLE));
     }
     #[test] fn a_film_is_not_a_song() {
         let player = "Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic";
-        let film = || Open { id: player, playing: true, video: true };
+        let film = || Open { video: true, ..on(player) };
         let mut f = Follow::default();
         assert_eq!(pick(&mut f, &[film()], 0.0), None);
         assert_eq!(pick(&mut f, &[on(player)], 1.0), Some(player));

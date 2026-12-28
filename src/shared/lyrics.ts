@@ -52,6 +52,20 @@ export interface Recording {
   dur: number
   album?: string
   audio?: string | null
+  /** Only for something in a browser, where name and artist are a guess. */
+  web?: WebTitle
+}
+export interface WebTitle {
+  /** The title of the video, as it was. */
+  title: string
+  /** Everybody else that is named in it, and its channel. */
+  credits: string[]
+  /** What it is if the title came before the artist. */
+  other?: { name: string; artist: string }
+  /** The artist may well be a film, or the title. */
+  guess?: boolean
+  /** Live, a cover, sped up: words from the record don't fit it. */
+  version?: boolean
 }
 interface LyricMetadata {
   source?: 'apple'
@@ -64,6 +78,10 @@ interface LyricMetadata {
   timingVersion?: number
   sync?: 'word' | 'line'
   from?: number
+  /** How long the recording is that they were timed for, if it isn't the one that plays. */
+  length?: number
+  /** What the song is called by the people who wrote them down, where Aloud could only guess. */
+  as?: { name: string; artist: string }
   words?: number | null
   records?: number
   agree?: number

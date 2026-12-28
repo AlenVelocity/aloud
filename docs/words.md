@@ -99,6 +99,14 @@ After language filtering, the nearest 24 synchronized records by duration surviv
 
 The HTTP helper uses `aloud/0.1` as its user agent and a nine-second timeout per attempt. A 404 returns a miss. The default allows two retries with 400 and 800 ms waits. Catalogue and detailed word requests allow one retry. Exhausted requests can raise `Offline`, including persistent server or JSON errors. For an uncached song the outer loop waits 4 seconds, multiplies by 1.6 each time and caps at 60 seconds while the playback remains current. A temporary failure can produce a transient status without writing a three-day negative result.
 
+### A video is not a record
+
+For a song in a browser, [the title is taken apart first](players.md#a-song-in-the-title-of-a-video), and the search is wider. It asks again under each of up to six credits, under one half of a title in two scripts, and with the title as it was. In return a record has to match by name, not only by singer: `named` wants the title and one of the people.
+
+Records of the same length still come first. If there are none, the biggest group of uploads that agree on another length is used, up to 75 s or 40% away. The result then carries `length`, which is how the page knows to say that the words are for another cut. A live version, a cover or a slowed one never gets times from the record, only its words.
+
+If the title left open who sings, `as` has the name most records agree on, and the page shows that one.
+
 ### What survives a restart
 
 Both [stores](../src/main/lyrics/index.ts) use the first 16 hexadecimal characters of SHA-1 over `key(name) | key(artist) | round(duration)`, joined with literal pipes and no surrounding spaces. The album is absent. Two editions with the same normalized identity and rounded duration share overrides, and a duration crossing a rounding boundary can produce another key. The filename hides punctuation and path separators. The JSON contents are readable on disk.

@@ -8,7 +8,7 @@ You need 64-bit Windows and something that plays music, such as [Apple Music fro
 
 ## Which player
 
-Aloud sees what Windows’ own media controls see, the ones next to the volume. If your player is there, it is in the list you get by pressing its name beside the artist, or `p`. **Auto-switch** goes to a music app as soon as you start it. Browsers and other apps are only followed if you choose them.
+Aloud sees what Windows’ own media controls see, the ones next to the volume. If your player is there, it is in the list you get by pressing its name beside the artist, or `p`. **Auto-switch** goes to a music app as soon as you start it. Browsers and other apps are only followed if you choose them. The titles of what plays in a browser are then looked up like any other song.
 
 A player that doesn’t show up there may need a setting or a plugin of its own to do so.
 
@@ -17,6 +17,8 @@ A player that doesn’t show up there may need a setting or a plugin of its own 
 Most players say exactly where the song is. Apple Music on Windows reports its position in whole seconds, about a second late. Aloud makes up for that, and listens for the moment a song starts, or comes back after a seek. Join in the middle of a song and the words can be up to half a second off for the first 40 seconds or so.
 
 If they are always off, by the same bit in every song, your speakers or headphones may be slow: Bluetooth often is. Open the three-dot menu on a timed song and move **Every song** to the right. Use **This song** for a single recording.
+
+A music video can start with a scene that isn’t on the record, and then its words come too early. Press `/` when the singing starts.
 
 ## Seeking
 

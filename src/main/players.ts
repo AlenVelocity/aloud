@@ -55,11 +55,11 @@ export function createPlayers(
       }
       show()
     },
-    /** A report from the player that is on. With a song, it is also the one to open next time. */
-    heard({ from, app }: Pick<PlayerState, 'from' | 'app'>, song: boolean) {
+    /** A report from the player that is on. With a song, a music app is also the one to open next time. */
+    heard({ from, app, web }: Pick<PlayerState, 'from' | 'app' | 'web'>, song: boolean) {
       if (!from) return
       on = { id: from, app: app ?? from }
-      if (!song || from === settings.last) return
+      if (!song || web || from === settings.last) return
       settings.last = from
       save()
     },

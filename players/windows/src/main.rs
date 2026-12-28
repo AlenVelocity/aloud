@@ -64,7 +64,7 @@ fn sources(m: &Manager) -> Vec<Source> {
     all
 }
 fn followed(f: &mut Follow, all: &[Source]) -> Option<usize> {
-    let open: Vec<Open> = all.iter().map(|s| Open { id: &s.id, playing: s.status == Some(Status::Playing), video: s.video }).collect();
+    let open: Vec<Open> = all.iter().map(|s| Open { id: &s.id, playing: s.status == Some(Status::Playing), video: s.video, music: shell::for_music(&s.id) }).collect();
     f.pick(&open, now())
 }
 fn status(s: &Session) -> Option<Status> { s.GetPlaybackInfo().ok()?.PlaybackStatus().ok() }
@@ -105,6 +105,10 @@ impl Player {
 
     /// Nothing has anything to play. Says whether a music app is open, or else which one to open.
     fn rest(&mut self) -> Value {
+        // A browser is mostly open, with nothing in it to play. One that isn't stayed with has no say here.
+        if let Some(id) = self.follow.stay.as_ref().filter(|id| !shell::for_music(id) && shell::knows(id)) {
+            return json!({"type": "state", "state": "stopped", "from": id, "app": shell::name(id)})
+        }
         if let Some((id, name)) = self.follow.idle(&which(&MUSIC.iter().map(|a| a.exe).collect::<Vec<_>>())) {
             self.idle = None;
             return json!({"type": "state", "state": "stopped", "from": id, "app": name})
@@ -112,7 +116,7 @@ impl Player {
         // looking them up takes a while, and nothing changes meanwhile
         let f = &self.follow;
         self.idle.get_or_insert_with(|| {
-            let mut ids = f.stay.iter().chain(&f.last).map(String::as_str).chain(MUSIC.iter().map(|a| a.home));
+            let mut ids = f.stay.iter().chain(&f.last).map(String::as_str).filter(|id| shell::for_music(id)).chain(MUSIC.iter().map(|a| a.home));
             match ids.find(|id| shell::knows(id)) {
                 Some(id) => json!({"type": "state", "state": "closed", "from": id, "app": shell::name(id)}),
                 None => json!({"type": "state", "state": "closed"}),
@@ -151,7 +155,7 @@ impl Player {
             let c = i.Controls()?;
             can = json!({"seek": c.IsPlaybackPositionEnabled()? && self.length > 0, "whole": false, "next": c.IsNextEnabled()?, "back": c.IsPreviousEnabled()?});
         }
-        Ok(json!({"type": "state", "state": state, "from": self.on, "app": self.app, "can": can, "name": name, "artist": artist, "album": album, "dur": dur, "pos": pos.clamp(0.0, if dur > 0.0 { dur } else { 1e9 }), "at": n * 1000.0, "waiting": playing && self.apple() && self.hand.waiting()}))
+        Ok(json!({"type": "state", "state": state, "from": self.on, "app": self.app, "web": music(&self.on).is_none(), "can": can, "name": name, "artist": artist, "album": album, "dur": dur, "pos": pos.clamp(0.0, if dur > 0.0 { dur } else { 1e9 }), "at": n * 1000.0, "waiting": playing && self.apple() && self.hand.waiting()}))
     }
 
     /// Looks once and says what it found. Gives back how long to wait before looking again.
@@ -160,6 +164,7 @@ impl Player {
         if let Some((_, t)) = self.asked { if now() - t < 6.0 { return Duration::from_millis(200) } self.answer(false) }
         let mut all = sources(m);
         let s = followed(&mut self.follow, &all).map(|i| all.swap_remove(i));
+        if self.follow.away { return Duration::from_millis(200) }
         let id = s.as_ref().map_or("", |s| &s.id);
         if id != self.on { self.turn_to(id) }
         let s = s.map(|s| s.session);
@@ -283,7 +288,7 @@ fn raw(m: &Manager) -> Result<()> {
         let all = sources(m);
         let used = followed(&mut follow, &all);
         for (i, Source { id, session: s, status, video }) in all.iter().enumerate() {
-            println!("{} {id}  {}", if used == Some(i) { "USED " } else if music(id).is_some() { "music" } else { "other" }, shell::name(id));
+            println!("{} {id}  {}", if used == Some(i) { "USED " } else if shell::for_music(id) { "music" } else { "other" }, shell::name(id));
             if let Ok(p) = s.TryGetMediaPropertiesAsync().and_then(|p| p.join()) { println!("    title {:?}\n    artist {:?}\n    album {:?}\n    album artist {:?}\n    cover {}", p.Title()?.to_string(), p.Artist()?.to_string(), p.AlbumTitle()?.to_string(), p.AlbumArtist()?.to_string(), cover(s).map(|b| format!("{} bytes", b.len())).unwrap_or("none".into())) }
             if let Ok(t) = s.GetTimelineProperties() { println!("    position {:.3}  written {:.3} s ago  start {:.3}  end {:.3}  status {:?}  video {video}", t.Position()?.Duration as f64 / SECOND, now() - (t.LastUpdatedTime()?.UniversalTime - EPOCH) as f64 / SECOND, t.StartTime()?.Duration as f64 / SECOND, t.EndTime()?.Duration as f64 / SECOND, status) }
             if let Ok(c) = s.GetPlaybackInfo().and_then(|i| i.Controls()) { println!("    seek {}  next {}  back {}  toggle {}  play {}  pause {}", c.IsPlaybackPositionEnabled()?, c.IsNextEnabled()?, c.IsPreviousEnabled()?, c.IsPlayPauseToggleEnabled()?, c.IsPlayEnabled()?, c.IsPauseEnabled()?) }

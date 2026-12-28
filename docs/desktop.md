@@ -110,7 +110,7 @@ draw time      = max(0, source time - (timed lyrics ? N : 0))
 
 With C = 49.3, S = +0.3 and N = +0.2, the dial says 49.0 and the stage draws 48.8. A cue at 48.8 belongs at 49.0 on the dial. Clicking the cue adds N before seeking. The request to Music is 49.0, and the optimistic internal clock starts at 49.3. When paused, the running offset disappears. A custom film follows its own path, `max(0, clock.time() - nudge)`, bypassing the usual playhead and drag preview.
 
-The timing sliders use tenths, with limits of ±3 s for Windows and ±9.9 s for one recording. Both rows become inert without timed lyrics. A stored global correction can still affect the running dial.
+The timing sliders use tenths, with limits of ±3 s for Windows and ±120 s for one recording, because a music video can open with a scene. `/` puts the first line where the playhead is, minus 0.25 s for the hand that pressed it. Both rows become inert without timed lyrics. A stored global correction can still affect the running dial.
 
 ### One drag, one command
 

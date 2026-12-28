@@ -12,6 +12,8 @@ export interface PlayerState {
   /** The id and name of the player it comes from. A helper that leaves them out only knows Apple Music. */
   from?: string
   app?: string
+  /** It comes from a browser, or another app that isn't there for music. It can be anything, and is called anything. */
+  web?: boolean
   can?: Can
   name?: string
   artist?: string

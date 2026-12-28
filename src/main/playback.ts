@@ -12,9 +12,10 @@ import { scriptIn } from '../shared/script.js'
 import { joined } from '../shared/reading.js'
 import { createArtwork } from './artwork.js'
 import { sameSong, createPlaybackGeneration, type CurrentSong } from './recording.js'
+import { couldBeSong, fromWeb, meanwhile, tooShort } from './web.js'
 import type { Tell, Song, PlaybackReport } from '../shared/ipc.js'
 import { isAppleMusic, type PlayerState } from '../shared/player.js'
-import type { Lyrics, Recording } from '../shared/lyrics.js'
+import type { Lyrics } from '../shared/lyrics.js'
 import type { Preferences } from './settings.js'
 import { setTimeout as delay } from 'node:timers/promises'
 
@@ -57,6 +58,9 @@ export function createPlayback(
     radioDurationSeconds = 600
   let blank = 0
   function onState(s: PlayerState) {
+    const { web = false } = s,
+      isSong = !web || couldBeSong({ name: s.name ?? '', artist: s.artist ?? '', dur: s.dur ?? 0 })
+    if (web && tooShort(s.dur ?? 0)) s = meanwhile(s, last, song)
     // between songs a player can say it is playing without knowing what yet. wait for it, but not for ever: radio never gives a length
     if (s.state === 'playing' || s.state === 'paused') {
       if (s.name && (s.dur ?? 0) > 0) blank = 0
@@ -77,15 +81,20 @@ export function createPlayback(
       }
     } else {
       const elsewhere = !isAppleMusic(s.from)
-      if (!sameSong(s, song))
-        take({ name: s.name!, artist: s.artist || '', album: s.album || '', dur: s.dur!, elsewhere })
-      else if (song) song.elsewhere = elsewhere
+      if (!sameSong(s, song)) {
+        const said = { name: s.name!, artist: s.artist || '' },
+          rest = { album: s.album || '', dur: s.dur!, elsewhere }
+        if (!web) take({ ...said, ...rest })
+        else if (isSong) take({ ...fromWeb(said.name, said.artist), ...rest, said })
+        else take({ ...said, ...rest, said, other: true })
+      } else if (song) song.elsewhere = elsewhere
     }
 
     const key = has && song ? song.key : null
     return { report: s, key }
   }
-  function take(next: Recording & { album: string; elsewhere?: boolean }) {
+  type Next = Pick<CurrentSong, 'name' | 'artist' | 'album' | 'dur' | 'elsewhere' | 'said' | 'web' | 'other'>
+  function take(next: Next) {
     song = { ...next, key: songKey(next) }
     const me = song
     const { signal, isCurrentPlayback } = playback.begin()
@@ -103,6 +112,7 @@ export function createPlayback(
         // The first position can arrive before the cache read finishes. Repeat
         // it with the song so the renderer needn't wait for a second report.
         if (last && sameSong(last, me)) tell('state', reported(last, me.key))
+        if (me.other) return await finish({ kind: 'none', lines: [] })
         if (had) await finish(had)
         if (!isCurrentPlayback() || chosen(had) || had?.source === 'apple') return
         const found = await official()
@@ -181,7 +191,7 @@ export function createPlayback(
       if (late && (await ready) && isCurrentPlayback() && me.lyrics === got) tell('lyrics', wire(me))
       if (me.lyrics === got) await versions.changed(me)
     }
-    artwork.find(me, signal, isCurrentPlayback)
+    if (!me.other) artwork.find(me, signal, isCurrentPlayback)
   }
   // Adds the reading of every line that hasn't got one. True if that changed anything.
   async function addMissingReadings(lyrics?: Lyrics) {
@@ -213,8 +223,8 @@ export function createPlayback(
     try {
       if (reset) {
         await imported.remove(me)
-        if (me === song)
-          take({ name: me.name, artist: me.artist, album: me.album, dur: me.dur, elsewhere: me.elsewhere })
+        const { name, artist, album, dur, elsewhere, said, web, other } = me
+        if (me === song) take({ name, artist, album, dur, elsewhere, said, web, other })
         return
       }
       const win = window()
@@ -254,8 +264,7 @@ export function createPlayback(
   })
   const wire = (s: CurrentSong, soon?: boolean): Song => ({
     key: s.key,
-    name: s.name,
-    artist: s.artist,
+    ...(s.lyrics?.as ?? { name: s.name, artist: s.artist }),
     album: s.album,
     dur: s.dur,
     art: s.art || null,

@@ -16,7 +16,7 @@ const requestTimeoutMs = 450,
 // Only the lighting state crosses the loopback connection. The LightScript
 // interpolates between snapshots independently of the display's refresh rate.
 import { makeClock, onThisClock } from '../shared/clock.js'
-import { voices } from '../shared/timing.js'
+import { reach, voices } from '../shared/timing.js'
 import { score, sceneAt, sustain, clamp, smooth } from '../stage/kinetic/score.js'
 
 const endpoint = 'http://127.0.0.1:16034/canvas/event?sender=Aloud&event='
@@ -82,8 +82,9 @@ export function makeLighting(
     }
     if (lyrics !== song.lyrics || !record) {
       lyrics = song.lyrics
-      const parts = lyrics?.kind === 'timed' ? voices(lyrics, song.dur) : { lines: [] }
-      record = score({ key, name: song.name, dur: song.dur, ...parts })
+      const dur = reach(song),
+        parts = lyrics?.kind === 'timed' ? voices(lyrics, dur) : { lines: [] }
+      record = score({ key, name: song.name, dur, ...parts })
     }
     live = true
     return post(lightingFrame(record, song.palette, Math.max(0, clock.time() - nudge), song.reduced))

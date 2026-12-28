@@ -1,4 +1,4 @@
-import type { RawLine, DisplayLine, DisplayWord, Vocal, Echo } from './lyrics.js'
+import type { RawLine, DisplayLine, DisplayWord, Vocal, Echo, Lyrics } from './lyrics.js'
 import { key } from './text.js'
 import { slow } from './script.js'
 
@@ -182,6 +182,10 @@ function split(line: DisplayLine): { line: DisplayLine; echoes: Echo[] } {
       })),
   }
 }
+
+/** Where the last line can end: with the song, or with the longer one that the words were timed for. */
+export const reach = (song: { dur: number; lyrics?: Lyrics | null }) =>
+  Math.max(song.dur, song.lyrics?.length ?? 0)
 
 export function voices(lyrics: { lines: RawLine[]; local?: boolean; timingVersion?: number }, dur: number) {
   const lines: DisplayLine[] = [],

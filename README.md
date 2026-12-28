@@ -43,6 +43,15 @@ On Windows, the name beside the artist is the player the song comes from. Press 
 - **Auto-switch** goes to a music app as soon as you start it. It knows Apple Music, Spotify, iTunes, TIDAL, Deezer, Amazon Music, Qobuz, YouTube Music, foobar2000, MusicBee, Media Player and a few more. Turn it off and Aloud stays with the player that is on until you choose another.
 - Browsers and other apps are in the list too, but Aloud only goes to one if you choose it, because a browser plays all sorts of things.
 
+### Songs in a browser
+
+Choose your browser in the list and Aloud follows whatever plays there: YouTube, YouTube Music, or any other site that shows up in Windows’ media controls. It finds the song in the title of the video, waits while an advert plays, and goes on with the next one.
+
+- While a browser is chosen, the titles of what plays there are looked up like any other song. Clips under 45 seconds, anything over 15 minutes, and trailers and episodes are not.
+- A music video is often longer than the record. If the words were timed for another cut, Aloud says so. Press / when the singing starts, and it remembers the place for that video.
+- For a live version or a cover the words are there to read, but nobody has timed them.
+- Aloud never listens to a browser, because that would be every page at once. The looks that move with the music follow the singing there.
+
 Play, skip and the timeline work on the player you see. Buttons it has no use for are hidden. A player has to show up in Windows’ own media controls, next to the volume, or Aloud can’t see it either.
 
 On a Mac Aloud follows Apple Music.
@@ -55,6 +64,7 @@ On a Mac Aloud follows Apple Music.
 | space | play or pause |
 | left, right | 5 seconds back or forward. With shift: previous or next song |
 | , and . | words earlier or later by 0.1 s, remembered for that recording |
+| / | the singing starts now: moves the first line here |
 | r | romaji: off, below the original, or on its own |
 | l | open the menu |
 | p | choose a player, on Windows |
