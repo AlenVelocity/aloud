@@ -122,7 +122,7 @@ const current: CurrentSong = {
 }
 
 test('a song waits while an advert plays, and nothing is shown for one that comes first', () => {
-  assert.deepEqual([tooShort(20), tooShort(0), tooShort(200)], [true, false, false])
+  assert.deepEqual([tooShort(20), tooShort(60), tooShort(0), tooShort(200)], [true, true, false, false])
   const last: PlayerState = {
     state: 'playing',
     from: 'Chrome',

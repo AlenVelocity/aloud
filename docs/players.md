@@ -69,7 +69,7 @@ A browser gives the title of the video and the name of the channel, such as `Pat
 
 - Brackets are put away first, then words about the video are taken off, then quotes and dashes decide which half is the title. Everybody named anywhere becomes a credit. If the halves could be the other way around, `other` has that reading. `guess` says that the artist may be a film.
 - [The search](words.md#a-video-is-not-a-record) can accept a record under any of the credits. If the title left the artist open, the records decide what the page shows.
-- Shorter than 45 s is an advert or a clip. The song before it is shown as paused where it was, and goes on when it is back.
+- Shorter than 61 s is an advert or a clip. A longer advert is shown by its own title, because nothing Windows reports tells it apart. The song before it is shown as paused where it was, and goes on when it is back.
 - Over 15 minutes, without an artist, or called a trailer, an episode or the like, it is shown by its own title and nobody is asked about it.
 - The picture is a still of about 150 pixels, so a cover from Apple’s catalogue is used as soon as there is one.
 

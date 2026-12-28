@@ -4,8 +4,8 @@ import type { WebTitle } from '../shared/lyrics.js'
 import type { PlayerState } from '../shared/player.js'
 import { sameSong, type CurrentSong } from './recording.js'
 
-/** Shorter than this is an advert or a clip. */
-const shortestSeconds = 45
+/** Shorter than this is an advert or a clip. Windows doesn't say which, and adverts can last a whole minute. */
+const shortestSeconds = 61
 /** Longer than this is a mix, a stream, a film or somebody talking. */
 const longestSeconds = 15 * 60
 const mostCredits = 10
