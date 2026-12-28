@@ -253,17 +253,16 @@ function sheet(width: number, height: number, { said, ring }: Eyes = {}) {
   return { width, height, getContext: () => ctx as CanvasRenderingContext2D }
 }
 async function openLook(t: TestContext, id: 'dive' | 'inkwell', { said, ring }: Eyes = {}) {
-  const { OffscreenCanvas, Path2D } = globalThis
+  const { OffscreenCanvas } = globalThis
   Object.assign(globalThis, {
     OffscreenCanvas: class {
       constructor(w: number, h: number) {
         return sheet(w, h, { ring })
       }
     },
-    Path2D: class {},
   })
   t.after(() => {
-    Object.assign(globalThis, { OffscreenCanvas, Path2D })
+    Object.assign(globalThis, { OffscreenCanvas })
   })
   const { open } = await loadLook(id),
     canvas = sheet(960, 540, { said, ring }),
@@ -274,6 +273,36 @@ async function openLook(t: TestContext, id: 'dive' | 'inkwell', { said, ring }: 
       look.draw(frameFor(record, inks(1, null), canvas, at, at - 1 / 60, { still, levels })),
   }
 }
+
+test('a backing line keeps its size across a word cue in Dive and Inkwell', async (t) => {
+  const record = score({
+    name: 'Soundcheck',
+    dur: 8,
+    lines: [
+      {
+        t: 2.5,
+        end: 6,
+        aside: true,
+        text: 'quiet here',
+        words: [
+          { text: 'quiet', t: 2.5, end: 4, release: 4 },
+          { text: 'here', t: 4, end: 6, release: 6 },
+        ],
+      },
+    ],
+  })
+  for (const id of ['dive', 'inkwell'] as const) {
+    const sizes = new Map<string, number>()
+    const look = await openLook(t, id, { said: (word, size) => sizes.set(word.toLowerCase(), size) })
+    look.song(record)
+    for (const at of [4.03, 4.2, 4, 4.06]) {
+      sizes.clear()
+      look.draw(record, at)
+      assert.ok(sizes.get('quiet') && sizes.get('here'))
+      assert.equal(sizes.get('quiet'), sizes.get('here'), id)
+    }
+  }
+})
 
 test('Dive keeps the letters it is in, right to the end of a song', async (t) => {
   for (let key = 0; key < 6; key++) {
@@ -337,7 +366,7 @@ test('with time to spare Dive falls in one go, even out of a held note', async (
   }
 })
 
-test('through a silence Dive keeps one speed, sign after sign', async (t) => {
+test('Dive glides through the title and lands on the next lyric', async (t) => {
   for (const until of [13, 21, 48, 180])
     for (let key = 0; key < 4; key++) {
       let size = 0
@@ -377,8 +406,12 @@ test('through a silence Dive keeps one speed, sign after sign', async (t) => {
             Math.abs(v - speed[i - 1]) < 0.08,
             `a jump from ${speed[i - 1].toFixed(2)} to ${v.toFixed(2)}`,
           )
-        if (i < speed.length - 110) assert.ok(v > top * 0.93, 'one speed until it settles')
       })
+      assert.ok(
+        speed.some((v) => v < top * 0.1),
+        'the camera slows so the name can be read',
+      )
+      assert.ok(speed.at(-1)! < top * 0.1, 'it settles on the lyric')
     }
 })
 

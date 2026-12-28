@@ -1,6 +1,5 @@
 import { rand, clamp, mix, pieces, isUnspaced } from './kit.js'
 import type { Scene, Line, Word, Vocal, LookRecord } from './types.js'
-import { SIGNS } from './signs.js'
 
 export interface Copy {
   ground: number
@@ -14,15 +13,6 @@ interface Passage {
   copies: Copy[]
   region: string
 }
-export interface Run {
-  start: number
-  end: number
-  from: number
-  to: number
-  depths: number[]
-  crept: number
-  size?: string
-}
 export interface Shot {
   line: Line
   cue: number
@@ -30,9 +20,8 @@ export interface Shot {
   scene: Scene
   under: Vocal[]
   title?: boolean
-  sign?: number
   blank?: boolean
-  /** Sung by the other singers. Its letters have rings round them. */
+  /** Sung by the other singers. */
   reply?: boolean
   kind?: string
   step?: number
@@ -48,7 +37,6 @@ export interface Shot {
   inhale: boolean
   go: number
   land: number
-  run?: Run
 }
 const LIGHT = [0, 1, 5],
   DARK = [2, 3, 4],
@@ -83,15 +71,6 @@ function stops(line: Line) {
   }))
 }
 
-// The signs for a silence. Each stands for a shorter one, so they count down to
-// the voice. After the last line they get longer instead, and end on the hold.
-function silence(long: number, last: boolean) {
-  const all = SIGNS.length,
-    n = Math.max(1, Math.round(long / (last ? 4.5 : 3.4)))
-  const row = Array.from({ length: n }, (_, i) => (n < all ? i + (last ? 0 : 1) : Math.floor((i * all) / n)))
-  return last ? row.reverse() : row
-}
-
 /** Cuts a song into shots. Each has a cue, by which the camera has landed on it. */
 export function plan(record: LookRecord) {
   const { seed, scenes, vocals } = record,
@@ -116,39 +95,28 @@ export function plan(record: LookRecord) {
     const add = (line: Line, more: Partial<Shot>) =>
       shots.push({ line, cue: line.t, end: line.end, scene: s, under: [], ...more } as Shot)
     if (s.title) {
-      const only = scenes.length === 1,
-        long = s.until - s.t,
-        last = s === scenes.at(-1)
-      // The name is there once, when the song starts. Without any words it is
-      // all there is, so the camera falls from the name into the singer and back.
-      const named = s.index ? 0 : only || long < 9.5 ? long : 4.5,
-        n = only ? Math.max(1, Math.round(long / 6)) : 1
-      for (let i = 0; i < n && named; i++) {
-        const each = named / n,
-          t = s.t + i * each,
-          other = i % 2 && record.artist
+      // Hold the name long enough to read before falling into another
+      // copy inside a stroke. Only the opening title carries the credit.
+      const next = scenes[s.index + 1]
+      const until = next
+        ? Math.min(
+            s.until,
+            ...vocals.filter((v) => v.of === next.index && v.kind === 'before').map((v) => v.t),
+          )
+        : s.until
+      const long = until - s.t
+      if (next && long < 1.5) continue
+      const n = Math.max(1, Math.round(long / 6)),
+        each = long / n
+      for (let i = 0; i < n; i++) {
+        // Take a little longer than a lyric change to come out of the verse.
+        const t = s.t + i * each,
+          cue = t + (s.index && !i ? Math.min(1.35, each * 0.23) : 0)
         add(
-          {
-            ...s,
-            t,
-            end: t + Math.min(each * 0.5, 3),
-            text: other ? record.artist : s.text,
-            romaji: other ? record.name : s.romaji,
-          },
-          { title: true },
+          { ...s, t, end: (cue + t + each) / 2, romaji: !s.index && !i ? s.romaji : '' },
+          { title: true, cue },
         )
       }
-      if (named < long) {
-        // The hold at the end of a song is held.
-        const from = s.t + (named || 0.65),
-          until = last ? s.until - Math.min(5, 0.35 * (s.until - from)) : s.until
-        silence(until - from, last).forEach((sign, i, row) => {
-          const t = from + ((until - from) * (i + 1)) / (row.length + (last ? 0 : 1))
-          add({ t, end: t, text: '' }, { sign })
-        })
-      }
-      // Inside the hold there is only its colour.
-      if (last && !only) add({ t: s.until + 0.6, end: s.until + 0.6, text: '' }, { blank: true })
       continue
     }
     const under = mine.filter((v) => v.kind === 'under')
@@ -244,8 +212,8 @@ export function plan(record: LookRecord) {
     // How the camera gets here.
     let kind
     if (p.blank) kind = 'pull'
-    else if (s.sign != null) kind = 'sign'
-    else if (p.sign != null) kind = r(i, 20) < 0.5 ? 'roll' : 'dive'
+    else if (s.title) kind = 'title'
+    else if (p.title) kind = 'dive'
     else if ((s.step ?? 0) > 0) kind = lastKind === 'dive' ? 'roll' : 'dive'
     else if (s.scene.hook && !s.reply && (s.count ?? 0) > 0 && !long) kind = 'echo'
     else {
@@ -266,7 +234,7 @@ export function plan(record: LookRecord) {
       pull: kind === 'pull',
       region: kind !== 'hole' ? 'ink' : 'hole',
     })
-    if (s.sign != null) way.turn = (i % 2 ? 1 : -1) * (0.12 + 0.2 * r(i, 23))
+    if (s.title && !way.pull) way.turn = (i % 2 ? 1 : -1) * (0.12 + 0.2 * r(i, 23))
     else if (kind === 'roll') way.turn = (Math.PI / 2) * (turns++ % 2 ? -1 : 1) * taste.hand
     else way.turn = (r(i, 23) - 0.5) * 2 * taste.tilt * (kind === 'hole' ? 1.8 : 1)
     if (kind === 'pull') {
@@ -291,15 +259,15 @@ export function plan(record: LookRecord) {
     }
     lastKind = kind
     // How it lives while it is sung.
-    if (kind === 'pull' || kind === 'echo' || s.step != null || !s.line.words || s.title) s.live = 'kick'
+    if (s.reply) s.live = 'tone'
+    else if (kind === 'pull' || kind === 'echo' || s.step != null || !s.line.words || s.title) s.live = 'kick'
     // After a wait the camera has been looking at it for a while, so its words are there already.
-    else if (long || p.sign != null) s.live = r(i, 25) < 0.5 ? 'tone' : 'kick'
+    else if (long || p.title) s.live = r(i, 25) < 0.5 ? 'tone' : 'kick'
     else {
       const table: Record<string, number> = {
         tone: 0.4 + taste.live[0],
         seeds: 0.4 + taste.live[1],
-        // That one clips to the word, which would cut the rings.
-        stroke: s.reply ? 0 : 0.3 + taste.live[2],
+        stroke: 0.3 + taste.live[2],
       }
       table[lastLive] = 0
       s.live = pick(table, 25)
@@ -326,23 +294,6 @@ export function plan(record: LookRecord) {
     )
     if (s.blank) s.go = Math.max(0, land - 1.4)
     s.land = land
-  })
-  // Through a silence it is one even fall, from the last line to the next. The
-  // times in between are only a guess until draw() knows how deep each sign is.
-  shots.forEach((s, i) => {
-    const before = shots[i - 1]
-    if (s.sign == null || before.run) return
-    let to = i
-    while (shots[to + 1].sign != null) to++
-    if (shots[to + 1].blank) to--
-    const run = {
-      from: i - 1,
-      to,
-      start: Math.max(before.end, before.line.words?.at(-1)?.t ?? 0, before.cue) + 0.14,
-      end: shots[to + 1].cue,
-    }
-    for (let n = run.from; n <= to; n++)
-      Object.assign(shots[n], { run, go: n < i ? run.start : shots[n].cue })
   })
   return shots
 }
