@@ -4,7 +4,7 @@
 
 Aloud shows the lyrics to the song you’re playing, in Apple Music on a Mac and in Apple Music, Spotify and other players on Windows. It plays nothing itself. The words light up as they’re sung, in colours from the album cover. [Try the looks in your browser](https://aloud.alen.is).
 
-![Eight looks: Prism, Dive, Stretch, Liquid, Trails, Paper, Coil and Dust, in English, Korean, Japanese and Arabic](docs/looks.jpg)
+![Eight looks: Prism, Dive, Stretch, Liquid, Trails, Paper, Inkwell and Dust, in English, Korean, Japanese and Arabic](docs/looks.jpg)
 
 ## Get it
 
@@ -79,12 +79,12 @@ The three dots beside the title open the menu. Rest the pointer on a tile to try
 
 - **Auto** picks one look for the verses, another for the hook and a picture for the long breaks. A song gets the same ones every time, and they only change where a line starts.
 - **Lyrics** is the whole song, line by line.
-- **Prism**, **Paper**, **Dive**, **Stretch**, **Coil**, **Liquid**, **Dust** and **Trails** are made of the words, so they need timed lyrics.
+- **Prism**, **Paper**, **Dive**, **Stretch**, **Inkwell**, **Liquid**, **Dust** and **Trails** are made of the words, so they need timed lyrics.
 - **Melt**, **Sleeve**, **Iris**, **Slipstream** and **Silk** are pictures. They play under any song, and don’t show the words.
 
 The colours come from the cover. Directions, shapes and layouts come from the song itself, so two songs in the same look differ, and a song looks the same every time it plays.
 
-**Energy** goes from 0 to 20 and starts at 10. The line under it says what it does to the look you have on: how far the plates slide in Prism, how hard the words land in Paper, how far the grains fly in Dust. Dive, Stretch, Coil, Liquid and the Lyrics page set their own.
+**Energy** goes from 0 to 20 and starts at 10. The line under it says what it does to the look you have on: how far the plates slide in Prism, how hard the words land in Paper, how far the grains fly in Dust. Dive, Stretch, Liquid and the Lyrics page set their own.
 
 Aloud keeps one look for songs with words and one for songs without. Both apply to every song.
 
@@ -114,7 +114,7 @@ For a recording with better timings on disk, choose **Use a file…** in the men
 
 ## Sound
 
-Dust, Melt, Sleeve, Iris, Slipstream and Silk move with the music on Windows. The other looks follow the singing alone. While one of the six is on screen and a song is playing, Aloud’s helper listens to the sound the music app is making and works out how loud the low, middle and high parts are. The sound stays in memory for that moment. It is never saved or sent, and no other app and no microphone is listened to. Browsers and apps that aren’t for music are never listened to, even when you choose one. If Windows doesn’t allow it, Aloud uses the single level Windows keeps for the music app.
+Dust, Melt, Sleeve, Iris, Slipstream and Silk move with the music on Windows, and so does Inkwell where nobody sings. The other looks follow the singing alone. While one of the seven is on screen and a song is playing, Aloud’s helper listens to the sound the music app is making and works out how loud the low, middle and high parts are. The sound stays in memory for that moment. It is never saved or sent, and no other app and no microphone is listened to. Browsers and apps that aren’t for music are never listened to, even when you choose one. If Windows doesn’t allow it, Aloud uses the single level Windows keeps for the music app.
 
 On a Mac every look follows the song’s clock and its words.
 

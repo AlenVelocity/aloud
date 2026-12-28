@@ -122,7 +122,7 @@ Main’s timeout is **3.5 s**, earlier than the helper’s six-second limit. A f
 
 ## From samples to motion
 
-[The look registry](../src/stage/looks/index.ts) marks Dust, Melt, Sleeve, Iris, Slipstream and Silk with `hears`. The page asks for the meter only while one is showing, playing, visible to the document and outside reduced motion. Main forwards that request on Windows. The helper also gates on its own playing flag. On pause or disable it releases capture and emits a final zero if it had been sending sound.
+[The look registry](../src/stage/looks/index.ts) marks Inkwell, Dust, Melt, Sleeve, Iris, Slipstream and Silk with `hears`. The page asks for the meter only while one is showing, playing, visible to the document and outside reduced motion. Main forwards that request on Windows. The helper also gates on its own playing flag. On pause or disable it releases capture and emits a final zero if it had been sending sound.
 
 ### The Windows meter
 

@@ -78,9 +78,9 @@ node .compiled/tools/drive.mjs shot /tmp/aloud-frame.png
 | Mode | Example and interpretation |
 | --- | --- |
 | Contact sheet | `npm run look -- sheet dive --at=3,4,5,6 --cols=2 --out=dive.jpg` uses FFmpeg to tile sampled JPEGs. The default 750 ms approach to each sample gives feedback effects history. |
-| Silent film | `npm run look -- film coil --from=3 --to=8 --fps=30 --out=coil.mp4` pipes JPEG frames with stream backpressure to FFmpeg for H.264, CRF 17 and yuv420p. The endpoint is inclusive. No audio is added. |
+| Silent film | `npm run look -- film inkwell --from=3 --to=8 --fps=30 --out=inkwell.mp4` pipes JPEG frames with stream backpressure to FFmpeg for H.264, CRF 17 and yuv420p. The endpoint is inclusive. No audio is added. |
 | Timing | `npm run look -- bench liquid --size=2560x1440 --frames=600` steps song time by 1/60 and forces one-pixel readback. Median, p95 and worst include synchronous readback. Compare like hardware, sizes, entry points and cache state. |
-| Menu image | `npm run look -- thumbs coil` rewrites the tracked Coil preview. Without the ID it regenerates the configured set. The runner builds a synthetic name-only score, assigns monochrome ink and draws 456 × 288 WebP at quality .86. |
+| Menu image | `npm run look -- thumbs inkwell` rewrites the tracked Inkwell preview. Without the ID it regenerates the configured set. The runner builds a synthetic name-only score, assigns monochrome ink and draws 456 × 288 WebP at quality .86. |
 
 Use a standalone renderer ID such as `prism`. Auto and Lyrics need a host. A song file has `song`, `r` and optional cover data. A 16-hex key instead reads from the hardcoded macOS Aloud cache path and substitutes title, artist and an estimated duration. This is useful for layout, but the final title and cut timing can differ from live playback. `--plain` skips spelling. In sheet and film modes `--quiet` removes pretend levels, `--silent` supplies zero live levels and `--still` requests settled frames. The bench loop calls the basic frame function directly. Check that the requested output actually exists, since the wrapper does not check every FFmpeg exit status.
 
@@ -94,7 +94,7 @@ Run the desktop suite with `npm test` and the website suite with `npm --prefix s
 | --- | --- |
 | Bad song, bad clock or a stale update | [Apple cache fixtures](../test/apple.test.mts), [cache refresh](../test/lyrics-cache.test.mts), [clock](../test/clock.test.mts), [seeking](../test/seeking.test.mts). Check late measurements, sleep, stale seeks, line corrections, coverage loss and whole-second limits. |
 | Wrong script or lost voice | [Languages](../test/languages.test.mts) and [vocals](../test/vocals.test.mts). Exercise local dictionaries, right-to-left ordering, Latin ranges, malformed XML, explicit overlap, unreliable timings and bracketed parts. |
-| A visual changes across a seek | [Kinetic](../test/kinetic.test.mts), [registry and general look tests](../test/looks.test.mts), [Coil](../test/look-coil.test.mts), [Dive](../test/look-dive.test.mts) and [Stretch](../test/look-stretch.test.mts). Check seeds, arrival and exit endpoints, repeated lines, camera geometry, filled areas and springs. |
+| A visual changes across a seek | [Kinetic](../test/kinetic.test.mts), [registry and general look tests](../test/looks.test.mts), [Inkwell](../test/look-inkwell.test.mts), [Dive](../test/look-dive.test.mts) and [Stretch](../test/look-stretch.test.mts). Check seeds, arrival and exit endpoints, repeated lines, camera geometry, filled areas and springs. |
 | Lights or public copy drift | [Lighting](../test/lighting.test.mts) exercises the sender and inline LightScript with simulated time and graphics. [Copy tests](../test/copy.test.mts) compare public text, headings and counts. |
 | Native playback or audio | [Rust timing tests](../players/windows/src/hand.rs) can run independently. The complete Cargo tests include Windows audio and formatting. A Swift type check catches compilation issues. End-to-end validation needs actual host applications. |
 

@@ -72,7 +72,7 @@ const OWN: [string, RendererId][] = [
   ['The words light up (as they’re sung)', 'prism'],
   ['They fill the whole window', 'stretch'],
   ['This page has no sound (it’s not you)', 'liquid'],
-  ['LAST', 'coil'],
+  ['LAST', 'inkwell'],
 ]
 export function ownSong(touch: boolean) {
   let t = 0.35
@@ -93,7 +93,7 @@ export function ownSong(touch: boolean) {
  * The visitor's line in the visitor's own time. Onsets are absolute seconds.
  * Aloud answers with the end of it, in the same rhythm.
  */
-export const REPS: RendererId[] = ['stretch', 'prism', 'dive', 'dust', 'coil', 'paper', 'liquid', 'trails']
+export const REPS: RendererId[] = ['stretch', 'prism', 'dive', 'dust', 'inkwell', 'paper', 'liquid', 'trails']
 export function yourSong(text: string, onsetsSeconds: number[], untilSeconds: number) {
   const words = wordsOf(text),
     gaps = words.map((w, i) => (i ? clamp(onsetsSeconds[i] - onsetsSeconds[i - 1], 0.2, 1.5) : 0))
@@ -154,7 +154,7 @@ export function yourSong(text: string, onsetsSeconds: number[], untilSeconds: nu
 }
 
 /** One line in one language, in the three places Romaji has. */
-const STAGES: RendererId[] = ['paper', 'prism', 'dust', 'coil', 'liquid', 'dive', 'trails', 'stretch']
+const STAGES: RendererId[] = ['paper', 'prism', 'dust', 'inkwell', 'liquid', 'dive', 'trails', 'stretch']
 export function languageSong(l: Language, mode: Mode, n: number) {
   const words = [
     ...l.words[0],

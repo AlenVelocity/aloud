@@ -141,7 +141,7 @@ For each slice, establish the behaviour first, convert and type it, then make th
 | D | Coil on its own | Same seeded forms, choreography, tilt limits, surface meshes and lead visibility |
 | E | Liquid, Dust, Trails, Melt, Sleeve and the shared light shader, one module at a time | Same masks, history resets, live and fallback levels, dropped resources and visual references |
 
-[Coil](../src/stage/looks/coil.ts) is 1,674 lines including shader source. Separate the song planner and morph calculations, strip and lead rasterisation, shaders, then GPU setup and drawing. Keep a small public entry. In [Dive](../src/stage/looks/dive.ts), isolate the stop plan, mask search and camera maths. In [Stretch](../src/stage/looks/stretch.ts), isolate tree layout, cue shares and painting. Keep the look-specific rules close to their owners.
+Coil, which Inkwell has since replaced, was 1,674 lines including shader source. Separate the song planner and morph calculations, strip and lead rasterisation, shaders, then GPU setup and drawing. Keep a small public entry. In [Dive](../src/stage/looks/dive.ts), isolate the stop plan, mask search and camera maths. In [Stretch](../src/stage/looks/stretch.ts), isolate tree layout, cue shares and painting. Keep the look-specific rules close to their owners.
 
 **Exit when** every renderer passes its own comparison, including cold seeks and reduced motion. A successful type check cannot establish that a shader compiles or a word fits.
 
