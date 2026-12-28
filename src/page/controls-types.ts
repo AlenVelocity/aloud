@@ -1,0 +1,28 @@
+import type { AloudBridge, Song } from '../shared/ipc.js'
+import type { LookId } from '../stage/looks/types.js'
+
+export interface DialOptions {
+  clock: { time(): number }
+  info(): { song: Song | null; windows: boolean; nudge: number; sync: number; wild: number }
+  seek(positionSeconds: number): void
+  wake(): void
+  cueAt(positionSeconds: number): string
+}
+export interface PanelOptions {
+  say: AloudBridge['say']
+  choose(id: LookId): void
+  audition(id: LookId | null): void
+  setWild(energy: number): void
+  setNudge(seconds: number): void
+  setSync(seconds: number): void
+  wake(): void
+}
+export interface ControlOptions
+  extends Omit<DialOptions, 'wake'>, Omit<PanelOptions, 'wake' | 'choose' | 'audition'> {
+  follow(): void
+  looks: Pick<PanelOptions, 'choose' | 'audition'> & {
+    visual(): void
+    words(): void
+    step(by: number): void
+  }
+}

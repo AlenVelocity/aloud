@@ -1,11 +1,11 @@
 # Looks
 
-A look is one way of putting a song on the whole screen. Each one is a file here and owns its canvas. The page picks which look is on, tells it the song and asks for frames.
+A look is one way of putting a song on the whole screen. Each renderer owns its canvas and implements the contract in [types.ts](types.ts). The page picks which look is on, tells it the song and asks for frames.
 
     export const context = '2d' | 'webgl2'
     export function open(canvas, id) -> { song(record), draw(frame), close(), cover?(image) }
 
-`index.js` lists them, and `director.js` is Auto. `id` is only of use to a file that holds more than one look, like `neon.js`. In the list, `energy` is the sentence under the Energy slider: what it does to this look. Leave it out if the look has no use for the slider. `hears: true` is for a look that moves with the music.
+`index.ts` lists them, and `director.ts` is Auto. `id` is only of use to a file that holds more than one look, like `neon.ts`. In the list, `energy` is the sentence under the Energy slider: what it does to this look. Leave it out if the look has no use for the slider. `hears: true` is for a look that moves with the music.
 
 `song(record)` arrives when a song or its lyrics change, or `null` when nothing plays. Drop everything kept for the song before it.
 
@@ -35,7 +35,7 @@ A look is one way of putting a song on the whole screen. Each one is a file here
       still,                true for reduced motion or while scrubbing: draw the settled line, no travel
     }
 
-`text` can be in any language. `place()` and `letters()` in `kit.js` take care of it: Arabic and Hebrew rows run from the right, and joined writing such as Arabic or Hindi comes back from `letters()` whole, because its letters can’t be pulled apart. If you measure type yourself, use `FACE` or `TALL`, wrap a word in `upright()` and ask `isJoined()` before you cut it. `romaji` is a quiet line under the original. It appears with the line and never moves on its own.
+`text` can be in any language. `place()` and `letters()` in `kit.ts` take care of it: Arabic and Hebrew rows run from the right, and joined writing such as Arabic or Hindi comes back from `letters()` whole, because its letters can’t be pulled apart. If you measure type yourself, use `FACE` or `TALL`, wrap a word in `upright()` and ask `isJoined()` before you cut it. `romaji` is a quiet line under the original. It appears with the line and never moves on its own.
 
 ## Rules
 
@@ -49,4 +49,4 @@ A look is one way of putting a song on the whole screen. Each one is a file here
 8. Every song is different: take shapes, directions, rhythm and layout from `seed`, and colours from `ink`.
 9. Sound moves only what would really shake: grains, paint, light. Type, a camera or a background that jumps with the beat looks broken.
 
-`kit.js` has the type setting, a small WebGL wrapper, the shared maths and `sorted(ink)`, which says which colours are the light and the dark ones. Any of the three can be either. `node tools/look.mjs` renders frames, films and timings without starting the app.
+`kit.ts` has the type setting, the shared maths and `sorted(ink)`, which says which colours are the light and the dark ones. Any of the three can be either. [gpu.ts](gpu.ts) wraps WebGL. `npm run look --` renders frames, films and timings without starting the app.

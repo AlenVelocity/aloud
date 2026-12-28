@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "module": "None",
+    "moduleResolution": "Classic",
+    "moduleDetection": "legacy",
+    "types": [],
+    "sourceMap": false,
+    "newLine": "lf"
+  },
+  "include": ["effect.ts"],
+  "exclude": []
+}

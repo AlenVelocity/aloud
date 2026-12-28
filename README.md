@@ -110,15 +110,15 @@ Lighting starts off. When enabled, Aloud sends colours and motion values to the 
 
 ## Work on it
 
-`npm install`, then `npm start`. `npm test` runs the tests. `npm run pack` makes the app in `dist/`. `npm run release` makes both apps, the two files to hand out and their checksums.
+Use Node 24. Run `npm ci`, then `npm start`. `npm run build` compiles TypeScript into `.compiled/` and stages the assets. Start, test and package commands run it automatically. `npm run typecheck` checks the app, browser, tools, tests and lighting effect. `npm run watch` rebuilds during development. `npm test` runs the tests. `npm run pack` makes the app in `dist/`. `npm run release` makes both apps, the two files to hand out and their checksums.
 
 - `players/` reads the music app, with one program for Mac and one for Windows. [players/README.md](players/README.md)
 - `src/main/` finds lyrics, spells them out, keeps settings, owns the window.
-- `src/shared/` knows languages and times. The app and the page both use it.
+- `src/shared/` owns the clock, messages, languages and timing. The app and the page both use it.
 - `src/page/` keeps time and holds the controls.
-- `src/stage/` draws. [src/stage/README.md](src/stage/README.md) Each look is one file. [src/stage/looks/README.md](src/stage/looks/README.md)
+- `src/stage/` draws. [src/stage/README.md](src/stage/README.md) [src/stage/looks/README.md](src/stage/looks/README.md)
 - `site/` is [the page](https://aloud.alen.is). It runs the looks from `src/`. [site/README.md](site/README.md)
-- `tools/icon.mjs` makes the icons from `build/icon.svg`. `tools/pretend.mjs` stands in for the music app, so you can test without playing anything. `tools/drive.mjs` talks to a running Aloud.
+- `tools/icon.mts` makes the icons from `build/icon.svg`. `tools/pretend.mts` stands in for the music app, so you can test without playing anything. `tools/drive.mts` talks to a running Aloud.
 
 ## Where the words come from
 
