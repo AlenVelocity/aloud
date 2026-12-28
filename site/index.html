@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Aloud: full-screen lyrics for Apple Music</title>
-<meta name="description" content="A free app for Mac and Windows. It shows the lyrics to whatever Apple Music is playing, lights them up as they’re sung and takes its colours from the cover.">
+<title>Aloud: full-screen lyrics for Mac and Windows</title>
+<meta name="description" content="A free app for Mac and Windows. It shows the lyrics to whatever song is playing, lights them up as they’re sung and takes its colours from the cover.">
 <link rel="canonical" href="%SITE%/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="%SITE%/">
 <meta property="og:title" content="Aloud">
-<meta property="og:description" content="Shows the lyrics to whatever Apple Music is playing. Free, for Mac and Windows.">
+<meta property="og:description" content="Shows the lyrics to whatever song is playing. Free, for Mac and Windows.">
 <meta property="og:image" content="%SITE%/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -39,7 +39,7 @@
       <button id="sleeve" type="button" aria-label="Next cover"></button>
       <header>
         <h1>Aloud</h1>
-        <p>shows the lyrics to whatever Apple Music is playing, on Mac and Windows.</p>
+        <p>shows the lyrics to whatever song is playing, on Mac and Windows.</p>
       </header>
       <button id="pause" type="button" aria-label="Pause"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="pause" d="M4.5 4.5Q4.5 2 7 2H11Q13.5 2 13.5 4.5V27.5Q13.5 30 11 30H7Q4.5 30 4.5 27.5ZM18.5 4.5Q18.5 2 21 2H25Q27.5 2 27.5 4.5V27.5Q27.5 30 25 30H21Q18.5 30 18.5 27.5Z"/><path class="play" d="M7 4.9Q7 .8 10.6 2.8L29 13.9Q32.4 16 29 18.1L10.6 29.2Q7 31.2 7 27.1Z"/></svg></button>
 
@@ -91,7 +91,7 @@
 <section id="get" aria-labelledby="got">
   <div class="top">
     <h2 id="got" data-pull="words">Get Aloud</h2>
-    <p class="lead">Free and open source. You need the Apple Music app.</p>
+    <p class="lead">Free and open source.</p>
   </div>
 
   <div id="phone" hidden>
@@ -102,7 +102,7 @@
   <div id="ways">
     <article data-os="mac">
       <h3 data-pull>Mac</h3>
-      <p>Apple silicon, macOS 13 or later. Paste this into Terminal:</p>
+      <p>Apple silicon, macOS 13 or later. On a Mac, Aloud only follows Apple Music. Paste this into Terminal:</p>
       <div class="command"><code id="curl">curl -fsSL %SITE%/install.sh | sh</code><button class="press" id="copy" type="button" data-pull>Copy</button></div>
       <p><a href="/install.sh">The script</a> downloads the latest release, checks it, puts it in Applications in place of any older Aloud, and opens it. macOS will ask if Aloud may control Music. Allow it, or Aloud can’t see what’s playing.</p>
       <details>
@@ -113,7 +113,7 @@
     </article>
     <article data-os="windows">
       <h3 data-pull>Windows</h3>
-      <p>64-bit, with <a href="https://apps.microsoft.com/detail/9pfhdd62mxs1">Apple Music from the Microsoft Store</a>.</p>
+      <p>64-bit. Any music app or browser works, as long as it shows up in Windows’ media controls.</p>
       <a class="press" data-pull data-file="windows" href="https://github.com/AlenVelocity/aloud/releases/latest" aria-label="Download for Windows">Download</a>
       <p>Unzip the whole folder somewhere it can stay and run Aloud.exe. It isn’t signed, so Windows may warn you. Press More info, then Run anyway. If the lyrics run late, <a href="https://github.com/AlenVelocity/aloud/blob/main/WINDOWS.md">you can shift them</a>.</p>
     </article>
