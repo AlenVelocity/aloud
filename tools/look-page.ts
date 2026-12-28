@@ -77,14 +77,23 @@ const frame = (t: number, extra: FrameOptions = {}) => {
 }
 const grab = (type = 'image/jpeg', q = 0.9) => canvas.toDataURL(type, q).split(',')[1]
 const bench = async (from: number, n = 240) => {
-  const gl = canvas.getContext('webgl2'),
+  const own = canvas.getContext('webgl2'),
+    gl = own ?? document.createElement('canvas').getContext('webgl2')!,
     px = new Uint8Array(4),
     all = []
+  if (!own) {
+    // Reading a 2D canvas back moves it to the CPU for good, which no look ever
+    // sees in the app. Copy it into a texture and wait for that instead.
+    const copy = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, copy)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer())
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, copy, 0)
+  }
   for (let i = 0; i < n; i++) {
     const a = performance.now()
     frame(from + i / 60)
-    if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
-    else canvas.getContext('2d')!.getImageData(0, 0, 1, 1)
+    if (!own) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas)
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
     all.push(performance.now() - a)
   }
   all.sort((a, b) => a - b)
@@ -92,7 +101,7 @@ const bench = async (from: number, n = 240) => {
     median: +all[n >> 1].toFixed(2),
     p95: +all[Math.floor(n * 0.95)].toFixed(2),
     worst: +all.at(-1)!.toFixed(2),
-    error: gl ? gl.getError() : 0,
+    error: gl.getError(),
   }
 }
 // A look saying its own name, for the menu.
