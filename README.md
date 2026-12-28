@@ -110,6 +110,8 @@ Lighting starts off. When enabled, Aloud sends colours and motion values to the 
 
 ## Work on it
 
+[How Aloud works](docs/README.md) follows one line from the player to the screen, then goes through the timing, languages, every look, the website and the release tools.
+
 Use Node 24. Run `npm ci`, then `npm start`. `npm run build` compiles TypeScript into `.compiled/` and stages the assets. Start, test and package commands run it automatically. `npm run typecheck` checks the app, browser, tools, tests and lighting effect. `npm run watch` rebuilds during development. `npm test` runs the tests. `npm run pack` makes the app in `dist/`. `npm run release` makes both apps, the two files to hand out and their checksums.
 
 - `players/` reads the music app, with one program for Mac and one for Windows. [players/README.md](players/README.md)
