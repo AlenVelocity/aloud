@@ -64,6 +64,7 @@ const say = () => {
             state: on ? 'playing' : 'paused',
             from: extra(q).app,
             app: extra(q).app,
+            web: extra(q).music === false,
             can: extra(q).can ?? (extra(q).app && { seek: true, next: true, back: true }),
             name: q.name,
             artist: q.artist,
