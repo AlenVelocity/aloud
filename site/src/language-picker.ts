@@ -17,7 +17,7 @@ export function languagePicker(stage: Stage, arrive: () => void, active: () => b
       ? `Aloud spells out ${l.english} by itself.`
       : l.tongue === 'latn'
         ? `${l.english} is in Latin letters already.`
-        : `${l.english} needs a reading from Apple Music.`
+        : `Aloud can’t spell out ${l.english} by itself.`
   async function speak() {
     const l = languages[language],
       song = languageSong(l, mode, turns)
