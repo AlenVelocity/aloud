@@ -47,5 +47,5 @@ export async function load(id: ViewId): Promise<(canvas: HTMLCanvasElement) => V
 const test = document.createElement('canvas').getContext('webgl2')
 export const webgl = !!test && !/[?&]nogl\b/.test(location.search)
 test?.getExtension('WEBGL_lose_context')?.loseContext()
-export const can = (id: LookId) => webgl || /^(auto|dive|paper|stretch)$/.test(id)
+export const can = (id: LookId) => webgl || /^(auto|dive|inkwell|paper|stretch)$/.test(id)
 export { LOOKS, lookOf }

@@ -80,7 +80,7 @@ app.whenReady().then(async () => {
       const at: Record<RendererId, number> = {
         dive: 2.2,
         stretch: 1.9,
-        coil: 2.4,
+        inkwell: 6.9,
         liquid: 3.72,
         dust: 3.82,
         trails: 2.6,

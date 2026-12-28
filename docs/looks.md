@@ -13,7 +13,7 @@ The [picker](../src/stage/looks/index.ts) has **15 entries**. Auto chooses a seq
 | How one song becomes pictures | [A worked example](#one-line-on-two-timelines) / [Scene planning](#how-the-score-works) / [Type and colour](#how-the-type-fits) |
 | The two special entries | [Lyrics](#lyrics) / [Auto](#auto) |
 | Flat type and printing plates | [Paper](#paper) / [Prism](#prism) |
-| Type as geometry | [Dive](#dive) / [Stretch](#stretch) / [Coil](#coil) |
+| Type as geometry | [Dive](#dive) / [Stretch](#stretch) / [Inkwell](#inkwell) |
 | Type as a material | [Liquid](#liquid) / [Dust](#dust) / [Trails](#trails) |
 | Pictures that work without lyrics | [Melt](#melt) / [Sleeve](#sleeve) / [Iris](#iris) / [Slipstream](#slipstream) / [Silk](#silk) |
 | Special cases and development | [Films](#films) / [How to inspect a look](#how-to-inspect-a-look) |
@@ -64,7 +64,7 @@ Here **`word.end`** controls a fill, **`word.release`** can describe a measured 
 
 At 1280 × 720 and pixel ratio 1, the type box is `{ x: 89.6, y: 50.4, w: 1100.8, h: 553.6 }`. It keeps 7% on either side and reserves 116 px below the type. Short windows use 96 px, capped at 34% of the height. The controls can fade in without moving the words. Some looks deliberately extend the picture outside this box.
 
-Only **Dust, Melt, Sleeve, Iris, Slipstream and Silk** have `hears: true`. When the desktop host has live levels it forwards them only to those six. Otherwise the frame estimates a pulse from the latest onset, decaying as `exp(−5 × age)` with a multiplier of 1 at line start and 0.6 on later words. A title gets slow sine waves. At 4.30 s in the example the pulse is about 0.134. Melt and Sleeve also have their own fallback rhythms. Still frames receive zero levels.
+Only **Inkwell, Dust, Melt, Sleeve, Iris, Slipstream and Silk** have `hears: true`. When the desktop host has live levels it forwards them only to those seven. Otherwise the frame estimates a pulse from the latest onset, decaying as `exp(−5 × age)` with a multiplier of 1 at line start and 0.6 on later words. A title gets slow sine waves. At 4.30 s in the example the pulse is about 0.134. Melt and Sleeve also have their own fallback rhythms. Still frames receive zero levels.
 
 The distinction matters when debugging. A word landing in Paper may coincide with a drum hit because both fall on the cue. It has no live drum input. Also, `still` asks a look for a settled composition at a given time. A song can keep advancing and change that composition.
 
@@ -117,7 +117,7 @@ The [stage entry point](../src/stage/index.ts) exports the [scrolling renderer](
 
 ## Auto
 
-[`director.ts`](../src/stage/looks/director.ts) ranks the usable word looks by `rand(seed, index) ^ (1 / weight)`. A larger weight pushes the result toward 1. Stretch gets a higher weight below a three-second median line, Dust above three seconds and Liquid above 2.6. Dive, Prism and Trails have fixed boosts. The first three candidates supply the verse, hook and an occasional late variation after 62% of the song when the section number is divisible by three.
+[`director.ts`](../src/stage/looks/director.ts) ranks the usable word looks by `rand(seed, index) ^ (1 / weight)`. A larger weight pushes the result toward 1. Stretch gets a higher weight below a three-second median line, Dust above three seconds and Liquid above 2.6. Dive, Inkwell, Prism and Trails have fixed boosts. The first three candidates supply the verse, hook and an occasional late variation after 62% of the song when the section number is divisible by three.
 
 Consecutive scenes with the same hook status form a group. A normal change needs a group lasting at least nine seconds and at least nine seconds since the previous cut. A title scene inside the song longer than 12 seconds can insert a picture and then return to the verse look. The picture pool is **Melt twice, Iris, Slipstream, Silk**. Sleeve remains manually selectable. This weighting is a code fact. The repository gives no rationale for excluding Sleeve.
 
@@ -198,17 +198,24 @@ A reply wears the pair of colours the lead isn't wearing, in three tones so that
 
 Syllables can share a cell. A vowel heuristic avoids widening an isolated I into a block or assuming a final E carries a note. Joined words stay whole. Small kana and marks retain their relative height. Cells overpaint far edges by a pixel to close seams. A colour penalty discourages a light/dark inversion when adjacent cues are within 420 ms. A reading gets a strip, and compressed previous lines fill the area beneath. The planner recomputes the song when size changes. That shifts work away from steady frames and makes resizing a useful stress test.
 
-## Coil
+## Inkwell
 
-![Coil menu preview](../src/page/looks/coil.webp)
+![Inkwell menu preview](../src/page/looks/inkwell.webp)
 
-[Coil](../src/stage/looks/coil.ts) builds actual WebGL geometry. A seeded shuffle assigns three distinct forms to verse, hook and break. The options are a cylinder, oblique torus, helical ribbon, waving flag, sphere, axial tunnel and pleated fan. Each has a row density, horizontal repeat count, scale contrast and tilt profile. Pace sets spin speed. The plan selects roll, unspool, invert or deal for entry, push, stretch, ripple or shear during the line, and carry, unzip or foldout for departure.
+[Inkwell](../src/stage/looks/inkwell.ts) comes from Dive and Paper. The camera falls into letters as in Dive, and the words land on flat ink as in Paper. Every line has a page of its own inside a letter of the line before, and the ink of that letter is the paper of the new page. No word is on the screen before it is sung.
 
-The surface pass maps the same **140 × 72** grid to two shapes and interpolates between them. Each of the seven fan pleats spans 20 columns, so every crease aligns with vertices. A repeating text strip gets mipmaps and optional anisotropic filtering so steeply angled rows can shrink without excessive shimmer. Discrete colours and ink-density steps show depth. A backing strip can travel in the opposite direction.
+1. **Put the song on pages.** [`plan()`](../src/stage/looks/inkwell-plan.ts) makes the previous line the parent of each line. The first line after a break is inside the name of the song instead. Several replies to one line are joined and set on that line's page. A reply that starts early opens the page itself, above the place where the lead will be.
+2. **Find the letter.** `seat()` asks Dive's `chart()` for a clear stroke, preferably in the last word sung. Verses take turns on the words of the name. The search takes place up to six seconds ahead, for one page per frame. Lines sharing a parent are always seated in the same order, so a seek finds the same letters as playing from the start.
+3. **Follow the voice.** A fall takes up to 550 ms and lands 20 ms before the cue. It waits for the last word of the line, as long as 140 ms are left to fall in. On the page, the camera frames what has been sung so far and steps back in 180 ms for the next word. Words less than 200 ms apart share a step. Any word sung in the last 300 ms before the next line comes up early, at the start of that window, since the camera would be gone before it could be read. A line with a reading, or without word times, is framed as a whole.
+4. **Climb back out.** When a break comes, the camera goes back through the lines it fell into, each different text once, up to the name. One line gets about a second and three quarters. If there are too many for the break, it skips some.
 
-The renderer then clears depth and draws the lead separately on a **56 × 10** band, with **8 × 4** subdivisions for individual slices. The lead shares the surface tilt, spin and a gentler version of its curvature. This makes the word appear printed on the form while keeping the back rows from obscuring it. On one continuous mesh, rotating the form could hide the lead behind a fold. A flat overlay would lose the bend. The separate pass has to keep those two geometries aligned.
+Each stop of the camera is a pose in the plane of one page. `move()` works out the transform from one pose to the next, and `part()` takes a share of it along a spiral, with turn, zoom and shift together. The picture is the product of all moves that have started. A move that is cut short by the next one therefore still ends exactly where it should, and any instant can be drawn without the frames before it.
 
-`safeCantFor()` limits the tilt against the available box. A held word borrows horizontal space from its row. Answers reveal a hollow face as the lead turns away, while early voices can be pushed aside by the incoming lead. `morphStateAt()` starts blending 80–300 ms before a cue and settles over 560 ms for a form change or 240 ms for a tilt change. A ten-entry least-recently-used cache holds rasterised assets.
+During a break the letters show the sound. A rise in the bass, the middle or the treble drops a ring into the ink, which spreads from the middle of the last line sung. Low notes make wide, slow rings and high ones thin, quick ones. They are flat bands of another ink that reads on the same paper, and they stay inside the letters. They stop before the next voice comes in. Without a live signal the camera only climbs.
+
+The other singers write in the opposite way: ink spreads under a word of theirs, and the letters are the paper showing through. The ink runs a little too far, comes back and keeps spreading while a note is held. Its margin is about a third of the height of the letters, wide enough for neighbouring words to run together into one blot. As with Dive's rings, each blot is stroked once and then only scaled, except from very close by.
+
+Colours come in three light and three dark inks, adjusted until each light one has a contrast of at least 5 with each dark one. Pages alternate between them, because paper and type swap at every fall. When two lines in a row have the same text, the first word stays on the screen and travels to its new place while the page falls away behind it.
 
 ## Liquid
 
@@ -304,12 +311,12 @@ The [look contract](../src/stage/looks/README.md) calls for legibility within 60
 From the repository root, with the project's dependencies installed, these examples run the planning tests, make a contact sheet and benchmark one renderer. The sheet command uses FFmpeg. The render harness launches a hidden Electron window.
 
 ```sh
-npm run build && node --test .compiled/test/kinetic.test.mjs .compiled/test/looks.test.mjs .compiled/test/look-coil.test.mjs .compiled/test/look-dive.test.mjs .compiled/test/look-stretch.test.mjs
+npm run build && node --test .compiled/test/kinetic.test.mjs .compiled/test/looks.test.mjs .compiled/test/look-dive.test.mjs .compiled/test/look-inkwell.test.mjs .compiled/test/look-stretch.test.mjs
 npm run look -- sheet dive --at=1,2.5,4,8 --out=dive-sheet.jpg
 npm run look -- bench liquid --size=2560x1440 --frames=600
 ```
 
-- [Kinetic tests](../test/kinetic.test.mts) cover movement endpoints, typography and word boundaries. [General tests](../test/looks.test.mts) check the registry, Auto, colours, frame behaviour and several Dive paths. [Dive](../test/look-dive.test.mts), [Stretch](../test/look-stretch.test.mts) and [Coil](../test/look-coil.test.mts) also test their geometry and choreography separately.
+- [Kinetic tests](../test/kinetic.test.mts) cover movement endpoints, typography and word boundaries. [General tests](../test/looks.test.mts) check the registry, Auto, colours, frame behaviour, several Dive paths and what Inkwell shows when. [Dive](../test/look-dive.test.mts), [Stretch](../test/look-stretch.test.mts) and [Inkwell](../test/look-inkwell.test.mts) also test their planning and geometry separately.
 - [The CLI](../tools/look.mts), [Electron runner](../tools/look-main.mts) and [render page](../tools/look-page.ts) use the real modules with a fixture. Pass one of the 13 canvas IDs. Auto and Lyrics need their own hosts. For sheets, `--quiet` removes the pretend signal, letting fallback logic run. `--silent` supplies an explicitly live signal of zero. `--still` exercises the settled branch. The sheet normally warms up 750 ms before each sample. Use `--warm=0` and widely separated samples to expose cold seeks.
 - The benchmark forces a one-pixel readback each frame, then reports median, p95, worst and a GL error value. A 2D canvas is copied into a texture first and read from there. Reading it directly makes Chromium move it to the CPU, and the numbers then say little about the app. It measures synchronous drawing and readback under that harness. The desktop also has composition, controls and IPC costs. A 60 Hz frame budget is about 16.7 ms. Inspect the worst results around a resize, scene change or fresh shader compilation.
 - For a new renderer, [`blank.ts`](../src/stage/looks/blank.ts) is the smallest example and has no picker entry. Register the ID and capabilities, provide a preview, and decide separately whether it belongs in Auto or the [website list](../site/src/looks.ts). The registry test currently expects exactly 15 entries. Check a long joined word, mixed direction, two overlapping answers, a line without word times, a sustained release, a cold seek, reduced motion and a resize. A correct timeline can still produce a clipped glyph.

@@ -1,5 +1,6 @@
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import { loadLook } from '../src/stage/looks/index.js'
 import { ink, letters, place } from '../src/stage/looks/kit.js'
 import { frameFor } from '../src/stage/looks/frame.js'
 import { inks } from '../src/stage/kinetic/ink.js'
@@ -96,9 +97,8 @@ function fake(t: TestContext) {
 }
 
 /** Plays a song and returns every letter that was in place and then jumped, out of how many it followed. */
-async function jumps(name: 'paper' | 'dive', key: string, dur: number, lines: Line[]) {
-  const { open } =
-    name === 'dive' ? await import('../src/stage/looks/dive.js') : await import('../src/stage/looks/paper.js')
+async function jumps(name: 'paper' | 'dive' | 'inkwell', key: string, dur: number, lines: Line[]) {
+  const { open } = await loadLook(name)
   const drawn: Mark[] = [],
     canvas = page(1280, 720, drawn),
     look = open(canvas as unknown as HTMLCanvasElement)
@@ -194,6 +194,26 @@ test('in Dive the last word does not jump when the camera lets go', async (t) =>
       'settle' + key,
       9,
       says.map((s, i) => sung(s, 0.5 + i * 1.5, 2 + i * 1.5, 0.3)),
+    )
+    assert.ok(followed > 2000)
+    all.push(...found)
+  }
+  assert.deepEqual(all, [])
+})
+
+test('in Inkwell a word stays put on its page, in a line and on the way back out', async (t) => {
+  fake(t)
+  const says = ['keep it warm', 'keep the kettle on', 'leave a light on', 'walk me home', 'nobody is asleep'],
+    all: string[] = []
+  for (let key = 0; key < 8; key++) {
+    const { found, followed } = await jumps(
+      'inkwell',
+      'settle' + key,
+      24,
+      says.map((s, i) => {
+        const at = 0.5 + i * 2 + (i > 2 ? 9 : 0)
+        return sung(s, at, at + 2, 0.7)
+      }),
     )
     assert.ok(followed > 2000)
     all.push(...found)

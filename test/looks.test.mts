@@ -1,6 +1,11 @@
-import type { LookId, LookRecord } from '../src/stage/looks/types.js'
+import type { Levels, LookId, LookRecord } from '../src/stage/looks/types.js'
 import type { TestContext } from 'node:test'
 type OnWord = (text: string, size: number) => void
+interface Eyes {
+  /** Every word that is drawn, and how large the camera has made it. */
+  said?: OnWord
+  ring?: () => void
+}
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -214,8 +219,7 @@ test('settings from the last version carry over', () => {
 })
 
 // A canvas that only checks that everything has a place to go. Inside a letter there is always ink.
-// said gets every word that is drawn, and how large the camera has made it.
-function sheet(width: number, height: number, said: OnWord = () => {}) {
+function sheet(width: number, height: number, { said, ring }: Eyes = {}) {
   let size = 1
   const ctx = new Proxy(
     { canvas: { width, height } },
@@ -241,18 +245,19 @@ function sheet(width: number, height: number, said: OnWord = () => {}) {
                     `${String(k)}(${args})`,
                   )
                   if (k === 'setTransform') size = Math.hypot(Number(args[0]), Number(args[1]))
-                  if (k === 'fillText') said(String(args[0]), size)
+                  if (k === 'fillText') said?.(String(args[0]), size)
+                  if (k === 'arc') ring?.()
                 },
     },
   )
   return { width, height, getContext: () => ctx as CanvasRenderingContext2D }
 }
-async function openDive(t: TestContext, said?: OnWord) {
+async function openLook(t: TestContext, id: 'dive' | 'inkwell', { said, ring }: Eyes = {}) {
   const { OffscreenCanvas, Path2D } = globalThis
   Object.assign(globalThis, {
     OffscreenCanvas: class {
       constructor(w: number, h: number) {
-        return sheet(w, h)
+        return sheet(w, h, { ring })
       }
     },
     Path2D: class {},
@@ -260,19 +265,19 @@ async function openDive(t: TestContext, said?: OnWord) {
   t.after(() => {
     Object.assign(globalThis, { OffscreenCanvas, Path2D })
   })
-  const { open } = await import('../src/stage/looks/dive.js'),
-    canvas = sheet(960, 540, said),
-    look = open(canvas)
+  const { open } = await loadLook(id),
+    canvas = sheet(960, 540, { said, ring }),
+    look = open(canvas as unknown as HTMLCanvasElement)
   return {
     song: (r: LookRecord) => look.song(r),
-    draw: (record: LookRecord, at: number, still = false) =>
-      look.draw(frameFor(record, inks(1, null), canvas, at, at - 1 / 60, { still })),
+    draw: (record: LookRecord, at: number, still = false, levels?: Levels) =>
+      look.draw(frameFor(record, inks(1, null), canvas, at, at - 1 / 60, { still, levels })),
   }
 }
 
 test('Dive keeps the letters it is in, right to the end of a song', async (t) => {
   for (let key = 0; key < 6; key++) {
-    const look = await openDive(t)
+    const look = await openLook(t, 'dive')
     const record = score({
       key: 'end' + key,
       name: 'Soundcheck',
@@ -296,8 +301,10 @@ test('with time to spare Dive falls in one go, even out of a held note', async (
   const word = (text: string, t: number, end: number) => ({ text, t, end, release: end })
   for (let key = 0; key < 12; key++) {
     let size = 0
-    const look = await openDive(t, (text, k) => {
-      if (/one/i.test(text)) size = k
+    const look = await openLook(t, 'dive', {
+      said: (text, k) => {
+        if (/one/i.test(text)) size = k
+      },
     })
     const record = score({
       key: 'fall' + key,
@@ -334,8 +341,10 @@ test('through a silence Dive keeps one speed, sign after sign', async (t) => {
   for (const until of [13, 21, 48, 180])
     for (let key = 0; key < 4; key++) {
       let size = 0
-      const look = await openDive(t, (text, k) => {
-        if (/kettle/i.test(text)) size = k
+      const look = await openLook(t, 'dive', {
+        said: (text, k) => {
+          if (/kettle/i.test(text)) size = k
+        },
       })
       const record = score({
         key: 'silence' + key,
@@ -371,4 +380,69 @@ test('through a silence Dive keeps one speed, sign after sign', async (t) => {
         if (i < speed.length - 110) assert.ok(v > top * 0.93, 'one speed until it settles')
       })
     }
+})
+
+// Two verses with a break between them. No two lines share a word.
+const ABOUT = ['paper lantern', 'cold harbour', 'every window', 'little engine', 'slow thunder', 'open water']
+const letter = () =>
+  score({
+    key: 'letter',
+    name: 'Soundcheck',
+    artist: 'Aloud',
+    dur: 50,
+    lines: ABOUT.map((text, i) => {
+      const t = 4 + i * 3 + (i > 2 ? 14 : 0),
+        [a, b] = text.split(' ')
+      const words = [
+        { text: a, t, end: t + 0.6, release: t + 0.6 },
+        { text: b, t: t + 0.8, end: t + 2, release: t + 2 },
+      ]
+      return { t, end: t + 2.2, text, words }
+    }),
+    vocals: [{ of: 1, kind: 'answer', t: 8.4, end: 9.4, text: 'far away' }],
+  })
+
+test('Inkwell shows a word when it is sung and never before', async (t) => {
+  const drawn = new Set<string>()
+  const look = await openLook(t, 'inkwell', { said: (text) => drawn.add(text.toLowerCase()) }),
+    record = letter()
+  look.song(record)
+  for (let at = 0; at < 50; at += 1 / 30) {
+    drawn.clear()
+    look.draw(record, at)
+    for (const s of record.scenes)
+      for (const w of (!s.title && s.words) || []) {
+        if (at < w.t - 0.14) assert.ok(!drawn.has(w.text), `${w.text} at ${at.toFixed(2)}`)
+        if (at > w.t && at < w.t + 0.3) assert.ok(drawn.has(w.text), `no ${w.text} at ${at.toFixed(2)}`)
+      }
+    if (at < 8.3) assert.ok(!drawn.has('far'))
+    if (at > 8.5 && at < 9.4) assert.ok(drawn.has('far') && drawn.has('away'))
+  }
+  // A seek lands on the same picture. With reduced motion a line is there as a whole.
+  for (const at of [44, 9, 23.5, 0, 30]) {
+    look.draw(record, at)
+    look.draw(record, at, true)
+  }
+  drawn.clear()
+  look.draw(record, 4.1, true)
+  assert.ok(drawn.has('paper') && drawn.has('lantern'))
+})
+
+test('only what is really heard makes rings in Inkwell, and only while nobody sings', async (t) => {
+  let rings = 0
+  const look = await openLook(t, 'inkwell', { ring: () => rings++ }),
+    record = letter()
+  look.song(record)
+  const play = (live: boolean, from: number, to: number, still = false) => {
+    rings = 0
+    for (let at = from; at < to; at += 1 / 60) {
+      const loud = at % 0.5 < 0.1 ? 0.9 : 0.1
+      look.draw(record, at, still, { live, level: loud, bass: loud, mid: 0.2, high: 0.2, hit: loud })
+    }
+    return rings
+  }
+  assert.ok(play(true, 13, 24) > 100)
+  assert.equal(play(false, 13, 24), 0)
+  assert.equal(play(true, 13, 24, true), 0)
+  assert.equal(play(true, 4.1, 12), 0)
 })

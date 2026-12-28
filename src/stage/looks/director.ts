@@ -9,7 +9,7 @@ type Available = (id: RendererId) => boolean
 // Auto. Casts one look for a song, a second for its hooks, and a picture for
 // the breaks where nobody sings. The same song always gets the same cut.
 
-const LEADS: RendererId[] = ['prism', 'dive', 'trails', 'liquid', 'stretch', 'dust', 'coil', 'paper']
+const LEADS: RendererId[] = ['prism', 'dive', 'trails', 'liquid', 'stretch', 'dust', 'inkwell', 'paper']
 const SOUNDS: RendererId[] = ['melt', 'melt', 'iris', 'slipstream', 'silk']
 const minimumShotSeconds = 9
 
@@ -36,6 +36,7 @@ export function cast(record: LookRecord, can: Available = () => true) {
         dust: pace > 3 ? 1.4 : 0.7,
         liquid: pace > 2.6 ? 1.3 : 0.8,
         dive: 1.6,
+        inkwell: 1.5,
         prism: 1.35,
         trails: 1.2,
       }) as Partial<Record<RendererId, number>>
