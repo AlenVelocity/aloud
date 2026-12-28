@@ -62,7 +62,7 @@ export function sorted(ink: Ink[]) {
  *   { text, x, y, sx, sy, w, h, top, onset, release, word, hero, row, i, n, font, tracking, left }
  * x is the left edge of the ink and y is the baseline, both in canvas pixels.
  * top is the ink's height above the baseline. Draw one with ink().
- * options: voice 2 for a second voice, plain for one even row size, align 0 | .5 | 1
+ * options: voice 2 for a second voice (give it the style of its lead, so both are set alike), align 0 | .5 | 1
  */
 export function place(
   ctx: CanvasContext,
@@ -76,7 +76,7 @@ export function place(
   }: { voice?: number; style?: string; align?: number; stretch?: number } = {},
 ): Layout {
   const caption = voice === 2
-  const layout = compose(ctx, line, caption ? 'caption' : style, Math.max(0.25, box.w / box.h))
+  const layout = compose(ctx, line, style, Math.max(0.25, box.w / box.h), caption)
   const { rows, reading: under, w, h, spacing } = layout
   const read = under.length ? under.at(-1)!.y + under.at(-1)!.h - under[0].y : 0
   const rs = read
@@ -168,7 +168,7 @@ function hollow(p: Piece, width: number, colour: string) {
 /**
  * Paints one piece where place() put it. Move the context first to animate
  * it. outline (in pixels) draws a hollow letter in strokeStyle, which is how
- * Aloud shows a second voice.
+ * Paper shows a second voice.
  */
 export function ink(ctx: CanvasContext, p: Piece, outline = 0) {
   if (outline) {

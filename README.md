@@ -84,7 +84,7 @@ Aloud spells out Japanese, Korean, Chinese, Cantonese, Cyrillic, Greek and the s
 
 ## Second voices
 
-Words in brackets are a second singer, in lyrics and in titles. Aloud drops the brackets and draws that voice hollow, next to the solid lead. If it is sung over the lead they share the screen. If it answers once the lead is done, it rings out behind it.
+Words in brackets are a second singer, in lyrics and in titles. Aloud drops the brackets and draws that voice differently from the lead, in a way that fits the look: outlined in Paper, in loose grains in Dust, in another metal in Liquid. If it is sung over the lead they share the screen. If it answers once the lead is done, it rings out behind it.
 
 ## Timing
 

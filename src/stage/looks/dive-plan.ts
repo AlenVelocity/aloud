@@ -32,7 +32,8 @@ export interface Shot {
   title?: boolean
   sign?: number
   blank?: boolean
-  hollow?: boolean
+  /** Sung by the other singers. Its letters have rings round them. */
+  reply?: boolean
   kind?: string
   step?: number
   count?: number
@@ -45,7 +46,6 @@ export interface Shot {
   align: number
   high: boolean
   inhale: boolean
-  floods?: boolean
   go: number
   land: number
   run?: Run
@@ -155,7 +155,7 @@ export function plan(record: LookRecord) {
     let cue = s.t
     for (const v of mine.filter((v) => v.kind === 'before')) {
       if (s.t - v.t >= 0.5)
-        add({ ...v, end: Math.min(v.end, s.t), id: s.id }, { hollow: true, kind: 'before' })
+        add({ ...v, end: Math.min(v.end, s.t), id: s.id }, { reply: true, kind: 'before' })
       else {
         cue = Math.min(cue, v.t)
         under.push(v)
@@ -189,14 +189,14 @@ export function plan(record: LookRecord) {
       add(line, {
         cue,
         under,
-        hollow: !!s.aside,
+        reply: !!s.aside,
         count,
         end: Math.min(apart[0]?.t ?? s.until, Math.max(end, ...under.map((v) => v.end))),
       })
     apart.forEach((v, i) =>
       add(
         { ...v, end: Math.min(v.end, apart[i + 1]?.t ?? s.until), id: s.id },
-        { hollow: true, kind: 'answer' },
+        { reply: true, kind: 'answer' },
       ),
     )
   }
@@ -247,12 +247,12 @@ export function plan(record: LookRecord) {
     else if (s.sign != null) kind = 'sign'
     else if (p.sign != null) kind = r(i, 20) < 0.5 ? 'roll' : 'dive'
     else if ((s.step ?? 0) > 0) kind = lastKind === 'dive' ? 'roll' : 'dive'
-    else if (s.scene.hook && !s.hollow && (s.count ?? 0) > 0 && !long) kind = 'echo'
+    else if (s.scene.hook && !s.reply && (s.count ?? 0) > 0 && !long) kind = 'echo'
     else {
       const table: Record<string, number> = {
         dive: taste.dive,
         roll: taste.roll,
-        hole: HOLES.test(p.line.text) || p.hollow ? taste.hole : 0,
+        hole: HOLES.test(p.line.text) ? taste.hole : 0,
         pull: long ? 0 : taste.pull * (p.end - p.cue > 3.5 ? 0.35 : 1),
       }
       if (s.kind === 'answer') table.pull = 0
@@ -264,17 +264,15 @@ export function plan(record: LookRecord) {
       copies: [],
       turn: 0,
       pull: kind === 'pull',
-      region: kind !== 'hole' ? 'ink' : p.hollow ? 'face' : 'hole',
+      region: kind !== 'hole' ? 'ink' : 'hole',
     })
-    // A hollow line floods with ink as the camera goes in, and is ground like any other.
-    if (p.hollow && !way.pull && way.region === 'ink') p.floods = true
     if (s.sign != null) way.turn = (i % 2 ? 1 : -1) * (0.12 + 0.2 * r(i, 23))
     else if (kind === 'roll') way.turn = (Math.PI / 2) * (turns++ % 2 ? -1 : 1) * taste.hand
     else way.turn = (r(i, 23) - 0.5) * 2 * taste.tilt * (kind === 'hole' ? 1.8 : 1)
     if (kind === 'pull') {
-      // What it pulls out of is a letter's ink, or the empty middle of a hollow one.
-      s.type = s.hollow ? tone(p.ground, p.type, -1, 30) : p.ground
-      s.ground = s.hollow ? p.ground : tone(s.type, p.type, wants(s), 30)
+      // What it pulls out of is a letter's ink.
+      s.type = p.ground
+      s.ground = tone(s.type, p.type, wants(s), 30)
     } else {
       s.ground = way.region === 'ink' ? p.type : p.ground
       if (kind === 'echo') {
@@ -300,7 +298,8 @@ export function plan(record: LookRecord) {
       const table: Record<string, number> = {
         tone: 0.4 + taste.live[0],
         seeds: 0.4 + taste.live[1],
-        stroke: s.hollow ? 0 : 0.3 + taste.live[2],
+        // That one clips to the word, which would cut the rings.
+        stroke: s.reply ? 0 : 0.3 + taste.live[2],
       }
       table[lastLive] = 0
       s.live = pick(table, 25)

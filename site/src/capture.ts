@@ -53,7 +53,7 @@ export function captureLine({ stage, own, touch, hold, byInput, canPlay, atDownl
   const HOW = {
     rest: 'Or tap the big words in time, one tap each.',
     type: touch ? 'Press go to play it.' : 'Press Enter or stop typing to play it.',
-    done: 'Played in your timing. Hollow words are a second singer.',
+    done: 'Played in your timing. The answer is a second singer.',
   }
   const tell = (s: string) => {
     if ($('how').textContent !== s) $('how').textContent = s

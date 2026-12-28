@@ -1,10 +1,10 @@
 import type { LookView, Ink, Piece } from './types.js'
 import { openCast } from '../kinetic/cast.js'
-import { ink, rgb, screen } from './kit.js'
+import { ink, rgb, screen, shine, mix } from './kit.js'
 
 // Prism: the type is printed in separate plates, and light pulls them apart.
-// The 2D canvas under it holds masks, not a picture: the lead in red, flat
-// type and outlines in green, the inside of hollow letters in blue.
+// The 2D canvas under it holds masks, not a picture: the lead in red, small
+// type in green, and in blue the second voice, which gets one plate of its own.
 
 export const context = 'webgl2'
 
@@ -12,11 +12,11 @@ const fragment = `
 in vec2 uv;
 out vec4 result;
 uniform sampler2D plate;
-uniform vec3 paper,type,edge,foil,accent,night;
-uniform vec2 size,depth,slip;
+uniform vec3 paper,type,edge,foil,accent,night,solo,under;
+uniform vec2 size,depth,slip,loose;
 uniform vec3 vanish;
 uniform vec4 cue;
-uniform float light,wild,turn;
+uniform float light,wild,turn,clear;
 uniform int field;
 float noise(vec2 p){
   vec3 v=fract(p.xyx*.1031);
@@ -89,17 +89,27 @@ void main(){
   c=mix(c,foil,mid*.96);
   c=mix(c,night,near*.97);
   c=mix(c,edge,rim*.97);
-  // Hollow letters: a coloured shadow, a clean inside, then the outline.
+  // The second voice is one flat colour, printed as a screen of dots over a
+  // darker plate. The two come in from either side and slide into register.
   vec4 now=texture(plate,uv);
-  vec4 back=texture(plate,uv-e*.8);
-  c=mix(c,foil,back.b*.9);
-  c=mix(c,paper,now.b);
+  float drop=0.;
+  for(int i=1;i<=6;i++) drop=max(drop,texture(plate,uv-loose*float(i)/6.).b);
+  c=mix(c,under,drop);
+  c=mix(c,type,texture(plate,uv+loose*.55).b*(1.-now.b)*clear);
+  vec2 cell=rot(.42)*gl_FragCoord.xy/(size.y*.0092);
+  float tint=.5+.5*sin(dot(p,vec2(cos(turn),sin(turn)))*5.+t*1.1);
+  float screen_=smoothstep(.08,-.08,length(fract(cell)-.5)-mix(.0,.4,tint));
+  c=mix(c,mix(solo,mix(solo,under,.34),screen_),now.b);
   c=mix(c,type,now.g);
   c=mix(c,type,now.r);
   result=vec4(c+(noise(gl_FragCoord.xy+17.)-.5)*.022,1.);
 }`
 
 const apart = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]))
+const contrast = (a: number[], b: number[]) => {
+  const [x, y] = [shine(a), shine(b)]
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
 const bright = (c: number[]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
 
 // A plate only shows if it differs from both the paper and the letters.
@@ -116,11 +126,18 @@ function inksFor(ink: Ink[], i: number) {
     light ? [0.22, 0.97, 0.89] : gold,
     light ? [1, 0.36, 0.2] : [0.2, 0.82, 0.86],
   ].filter(usable)
+  // The second voice takes a colour of the cover that reads on this paper, or
+  // the best there is, pushed towards the letters until it reads as well as they need to.
+  const best = [...pool].sort((a, b) => contrast(b, paper) - contrast(a, paper))
+  let solo = best.find((c) => all.some((a) => a === c) && contrast(c, paper) > 2.8) ?? best[0] ?? gold
+  for (let n = 0; n < 12 && contrast(solo, paper) < 4; n++) solo = solo.map((v, k) => mix(v, type[k], 0.15))
   return {
     paper,
     type,
     night,
     light,
+    solo,
+    under: night,
     edge: usable(gold) || light ? gold : pool[0],
     foil: pool[0] ?? type,
     accent: pool[1] ?? night,
@@ -134,7 +151,6 @@ export function open(canvas: HTMLCanvasElement): LookView {
   const cast = openCast(ctx),
     print = view.program(fragment),
     plate = view.texture(1, 1)
-  let width = 2
   const pen = {
     lead(p: Piece) {
       ctx.fillStyle = '#f00'
@@ -147,12 +163,6 @@ export function open(canvas: HTMLCanvasElement): LookView {
     voice(p: Piece) {
       ctx.fillStyle = '#00f'
       ink(ctx, p)
-      ctx.strokeStyle = '#0f0'
-      ink(ctx, p, width)
-    },
-    ring(p: Piece) {
-      ctx.strokeStyle = '#0f0'
-      ink(ctx, p, width * 0.6)
     },
   }
   return {
@@ -164,7 +174,6 @@ export function open(canvas: HTMLCanvasElement): LookView {
         plates.width = w
         plates.height = h
       }
-      width = Math.max(2, h * 0.0072)
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.globalCompositeOperation = 'source-over'
       ctx.fillStyle = '#000'
@@ -177,6 +186,7 @@ export function open(canvas: HTMLCanvasElement): LookView {
           hit = 0,
           hold = 0,
           reply = 0,
+          pop = 0,
           slip = 0,
           angle = 0,
           light = [0, 0, 0],
@@ -200,6 +210,12 @@ export function open(canvas: HTMLCanvasElement): LookView {
         light: Number(c.light),
         size: [w, h],
         depth: step,
+        // Which way the second plate is off by, and how far it still has to go.
+        loose: [
+          Math.cos(angle + 0.9) * (0.009 + 0.05 * (0.5 + wild) * pop) * short,
+          -Math.abs(Math.sin(angle + 0.9) * 0.3 + 0.7) * (0.009 + 0.012 * pop),
+        ].map((v) => (still ? Math.sign(v) * Math.min(Math.abs(v), 0.009) : v)),
+        clear: still ? 0 : Math.min(1, pop * 4),
         wild,
         field,
         turn: angle,

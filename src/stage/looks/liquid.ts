@@ -31,6 +31,8 @@ interface Slot {
 }
 
 // Surface tension. The only moving parts are the type and its reflection.
+// The second voice is another metal: it wells up out of the ground, bulges and
+// settles, and the ground carries the ripples away.
 
 export const context = 'webgl2'
 
@@ -126,20 +128,30 @@ void main() {
   field = vec4(s.xy,n/max(1.4,length(n)));
 }`
 
-function outline(ctx: CanvasContext, p: Piece, width: number) {
-  // Make room between the two outer strokes without moving either word.
-  if (isJoined(p.text)) return ink(ctx, p, width)
-  const extra = p.tracking < 0 ? 9 : 4
-  const expanded = p.w + extra * Math.max(0, Array.from(p.text).length - 1) * p.sx
-  if (expanded > 0) ink(ctx, { ...p, tracking: p.tracking + extra, sx: (p.sx * p.w) / expanded }, width)
-}
+// When the nearest word was sung, without a step halfway between two words.
+// The ripples of one word run into those of the next.
+const merge = `
+in vec2 uv;
+uniform sampler2D source;
+uniform vec2 axis;
+out vec4 field;
+void main() {
+  float onset = 0., total = 0.;
+  for (int i=-7;i<=7;i++) {
+    float weight = exp(-.06*float(i*i));
+    onset += weight*texture(source,uv+float(i)*axis).y;
+    total += weight;
+  }
+  field = vec4(0.,onset/total,0.,0.);
+}`
 
 function fields(g: Screen) {
   const start = g.program(seeds),
     flood = g.program(jump)
   const blur = g.program(soften),
     finish = g.program(signed),
-    filter = g.program(polish)
+    filter = g.program(polish),
+    even = g.program(merge)
   const ctx = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
   const gl = g.gl
   let targets: Texture[] = [],
@@ -147,10 +159,13 @@ function fields(g: Screen) {
     stepUV: number[],
     scale: number,
     layout: number
+  let second: { mask: Texture; field: Target; wake: Target } | null = null,
+    company: { voices: Vocal[]; plan: Plan; from: number; tall: number } | null = null
   function clear() {
     for (const tex of targets) tex.free()
     targets = []
     slots = null
+    second = company = null
   }
   function size(w: number, h: number, box: Box) {
     if (ctx.canvas.width === w && ctx.canvas.height === h && slots && layout === box.h) return
@@ -166,8 +181,47 @@ function fields(g: Screen) {
     slots = Array.from({ length: 2 }, () => ({ mask: g.texture(w, h), field: field() }))
     targets = [field(), field(), ...slots.flatMap((s) => [s.mask, s.field])]
   }
-  // Yield after each pass. Only a cut or a resize ever needs all the
-  // passes at once. The two slots trade places at the cue.
+  // How far every pixel is from the edge of the type on the canvas, and when
+  // that edge was sung. Yields after each pass.
+  function* measure(mask: Texture, field: Target, span: number, reach: number) {
+    const unit = Math.min(ctx.canvas.width, ctx.canvas.height)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    mask.from(ctx.canvas)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    yield
+    let [source, dest] = targets as Target[]
+    source.bind()
+    start({ mask, stepUV, span })
+    g.fill()
+    yield
+    for (let stride = reach; stride >= 1; stride /= 2) {
+      dest.bind()
+      flood({ source, stepUV, stride })
+      g.fill()
+      const previous = source
+      source = dest
+      dest = previous
+      yield
+    }
+    dest.bind()
+    finish({ source, mask, scale })
+    g.fill()
+    yield
+    const radius = Math.min(1.55, Math.max(0.45, unit / scale / 530))
+    source.bind()
+    blur({ source: dest, axis: [radius * stepUV[0], 0] })
+    g.fill()
+    yield
+    dest.bind()
+    blur({ source, axis: [0, radius * stepUV[1]] })
+    g.fill()
+    yield
+    field.bind()
+    filter({ source: dest, stepUV })
+    g.fill()
+  }
+  // Only a cut or a resize ever needs all the passes at once. The two slots
+  // trade places at the cue.
   function* bake(slot: Slot, plan: Plan, box: Box) {
     const { line, style, align } = plan
     const set: MetalLayout = place(ctx, line, box, { style, align, stretch: line.hook ? 1 : plan.zoom })
@@ -178,9 +232,8 @@ function fields(g: Screen) {
     for (const p of all) {
       const onset = Math.round(clamp(((p.onset ?? line.t) - line.t) / span) * 255)
       const width = Math.round(clamp(p.h / unit) * 255)
-      ctx.fillStyle = ctx.strokeStyle = `rgb(${onset},${width},0)`
-      if (line.aside && p.onset != null) outline(ctx, p, Math.max(1.8, p.h * 0.045))
-      else ink(ctx, p)
+      ctx.fillStyle = `rgb(${onset},${width},0)`
+      ink(ctx, p)
     }
     // A pendant drop must be attached to an actual stroke. Find an inked
     // pixel along the lower edge once, while the mask is still on the CPU.
@@ -205,40 +258,7 @@ function fields(g: Screen) {
     slot.set = set
     slot.plan = plan
     yield
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-    slot.mask.from(ctx.canvas)
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-    yield
-    let [source, dest] = targets as Target[]
-    source.bind()
-    start({ mask: slot.mask, stepUV, span })
-    g.fill()
-    yield
-    for (let stride = 128; stride >= 1; stride /= 2) {
-      dest.bind()
-      flood({ source, stepUV, stride })
-      g.fill()
-      const previous = source
-      source = dest
-      dest = previous
-      yield
-    }
-    dest.bind()
-    finish({ source, mask: slot.mask, scale })
-    g.fill()
-    yield
-    const radius = Math.min(1.55, Math.max(0.45, unit / scale / 530))
-    source.bind()
-    blur({ source: dest, axis: [radius * stepUV[0], 0] })
-    g.fill()
-    yield
-    dest.bind()
-    blur({ source, axis: [0, radius * stepUV[1]] })
-    g.fill()
-    yield
-    slot.field.bind()
-    filter({ source: dest, stepUV })
-    g.fill()
+    yield* measure(slot.mask, slot.field, span, 128)
     slot.ready = true
   }
   function get(plan: Plan, box: Box, keep: Slot | null, now: boolean) {
@@ -255,15 +275,70 @@ function fields(g: Screen) {
     }
     return slot as Slot & { set: MetalLayout }
   }
-  return { size, clear, get }
+  /**
+   * The other singers, all in one field. from is the time its clock starts at,
+   * and tall the height of the smallest word.
+   */
+  function replies(voices: Vocal[], plan: Plan, zone: Box) {
+    if (!voices.length) return null
+    const same =
+      company?.plan === plan &&
+      company.voices.length === voices.length &&
+      voices.every((v, i) => v === company!.voices[i])
+    if (second && same) return { ...second, ...company! }
+    // The canvas and the passes are shared. Let the next line finish first.
+    for (const slot of slots!) while (slot.work && !slot.ready) slot.work.next()
+    if (!second) {
+      const { w, h } = targets[0]
+      second = {
+        mask: g.texture(ctx.canvas.width, ctx.canvas.height),
+        field: g.target(w, h, { format: 'rgba16f' }),
+        wake: g.target(Math.ceil(w / 6), Math.ceil(h / 6), { format: 'rgba16f' }),
+      }
+      targets.push(second.mask, second.field, second.wake)
+    }
+    const sets = voices.map((v, i) =>
+      place(
+        ctx,
+        v,
+        { ...zone, y: zone.y + (i * zone.h) / voices.length, h: (zone.h / voices.length) * 0.88 },
+        { voice: 2, style: plan.style, align: 0.5 },
+      ),
+    )
+    const from = Math.min(...voices.map((v) => v.t)),
+      onsets = sets.flatMap((s) => s.pieces.map((p) => p.onset)),
+      span = Math.max(0.1, Math.max(...onsets) - from),
+      unit = Math.min(ctx.canvas.width, ctx.canvas.height)
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+    sets.forEach((s, i) => {
+      for (const p of [...s.pieces, ...s.reading] as (Piece & { onset?: number })[]) {
+        const onset = Math.round(clamp(((p.onset ?? voices[i].t) - from) / span) * 255)
+        ctx.fillStyle = `rgb(${onset},${Math.round(clamp(p.h / unit) * 255)},0)`
+        ink(ctx, p)
+      }
+    })
+    for (const _ of measure(second.mask, second.field, span, 64));
+    const step = (0.015 * unit) / scale,
+      across = targets[0] as Target
+    across.bind()
+    even({ source: second.field, axis: [step * stepUV[0], 0] })
+    g.fill()
+    second.wake.bind()
+    even({ source: across, axis: [0, step * stepUV[1]] })
+    g.fill()
+    const tall = Math.min(...sets.flatMap((s) => s.pieces.map((p) => p.h))) / unit
+    company = { voices, plan, from, tall }
+    return { ...second, ...company }
+  }
+  return { size, clear, get, replies }
 }
 
 const metal = `
 in vec2 uv;
 out vec4 result;
-uniform sampler2D current, upcoming, mask, backing;
+uniform sampler2D current, upcoming, mask, backing, alloy, wake;
 uniform vec2 size, tilt, anchor;
-uniform vec3 ground, pearl, tint, dark;
+uniform vec3 ground, pearl, tint, dark, alloyLight, alloyDark;
 uniform vec4 activeWord, thread;
 uniform vec2 reserve;
 uniform float readingY, nextPreview, span;
@@ -271,7 +346,8 @@ uniform float unit, time, elapsed, hold, film;
 uniform float progress, stretch, turn, preview;
 uniform int entry, exitMode, life, count, finish;
 uniform vec4 drops[16];
-uniform bool voice, hollow;
+uniform bool voice;
+uniform float sung, leaving, tall;
 
 float weld(float a, float b, float k) {
   float h = max(k-abs(a-b),0.)/k;
@@ -333,7 +409,7 @@ float morph(vec2 p, float u, out float relief, out vec2 normal) {
 
 // A flat face meeting a circular shoulder. Reflect across a studio horizon,
 // with a broad overhead strip and a narrow return on the opposite side.
-vec3 reflectInk(vec2 p, vec2 slope, float depth, float small) {
+vec3 reflectInk(vec2 p, vec2 slope, float depth, float small, vec3 tint, vec3 pearl) {
   vec2 q = (p-.5*size)/unit;
   vec2 v = q + tilt;
   float sway = sin(time*.92+3.1*v.x+2.*v.y);
@@ -367,10 +443,10 @@ void main() {
   float bevel = max(1.7,unit*min(.074,height*.058));
   float small = 1.-smoothstep(.048,.14,height);
   if (film>0.) {
-    float fine = hollow ? 1. : 1.-smoothstep(readingY,readingY+.015*unit,p.y);
+    float fine = 1.-smoothstep(readingY,readingY+.015*unit,p.y);
     bevel = unit*mix(.018,.0035,fine);
     small = fine*(1.-smoothstep(.004,.028,abs(s.x)/unit));
-  } else if (hollow) small = 1.;
+  }
   float dt = elapsed-mix(s.y, face.r/max(.01,face.a)*span,step(.5,face.a));
   float well = smoothstep(-.19,.0,dt);
   float d = s.x;
@@ -424,14 +500,40 @@ void main() {
     float depth = max(0.,-d)/bevel;
     float ny = max(.0,1.-depth);
     vec2 slope = normal*ny/sqrt(max(.09,1.-ny*ny));
-    vec3 lit = reflectInk(p,slope,depth,small);
+    vec3 lit = reflectInk(p,slope,depth,small,tint,pearl);
     colour = mix(colour,lit,body*relief);
   }
   if (voice) {
-    float a = texture(backing,uv).a;
-    float gleam = .5+.5*sin(uv.x*11.+time*2.+5.*uv.y);
-    vec3 lip = mix(mix(pearl,tint,.13*gleam),mix(ground,dark,gleam),film);
-    colour = mix(colour,lip,a);
+    vec4 v = texture(backing,uv);
+    vec4 type = texture(alloy,uv);
+    float tiny = type.a>.01 ? 1.-smoothstep(.03,.07,type.g/max(type.a,.01)) : 0.;
+    float age = sung-v.y;
+    float far = v.x/unit;
+    // It comes up as a bead, swells past its shape and settles.
+    float rise = smoothstep(-.05,.035,age);
+    // Thin strokes may grow, but would vanish if they shrank as much.
+    float swell = age>0. ? min(.011,.09*tall)*exp(-5.5*age)*cos(19.*age) : 0.;
+    swell *= swell<0. ? .3 : 1.;
+    float e = v.x + unit*((1.-rise)*.03 - swell*(1.-tiny) + .02*leaving*leaving);
+    float there = mix(clamp(.5-e,0.,1.),type.a,smoothstep(.5,1.,age)*(1.-leaving))*rise;
+    // Rings on the ground, a word at a time. They pass under the lead.
+    float ripple = 0., passed = sung-texture(wake,uv).y;
+    for (int k=0;k<3;k++) {
+      float t = passed-.05-.13*float(k);
+      float front = .3*t;
+      float wide = .0035+.006*t;
+      if (t>0.) ripple += (1.-.25*float(k))*exp(-pow((far-front)/wide,2.))*exp(-4.2*t);
+    }
+    ripple *= step(0.,far)*(1.-smoothstep(.1,.19,far));
+    vec3 crest = mix(alloyLight,mix(ground,dark,.7),film);
+    colour = mix(colour,crest,clamp(ripple,0.,1.)*.75*(1.-body*(1.-film)));
+    colour = mix(colour,dark,.42*exp2(-max(0.,e)*190./unit)*rise*(1.-leaving)*(1.-film));
+    float round_ = unit*.0085;
+    float depth = max(0.,-e)/round_;
+    float ny = max(0.,1.-depth);
+    vec2 slope = v.zw*ny/sqrt(max(.09,1.-ny*ny));
+    vec3 lit = reflectInk(p,slope,depth,tiny,alloyDark,alloyLight);
+    colour = mix(colour,lit,there*(1.-leaving));
   }
   result = vec4(colour,1.);
 }`
@@ -489,51 +591,12 @@ function region(plan: Plan, box: Box) {
   return { ...box, h: box.h * 0.66 }
 }
 
-function replies(g: Screen) {
-  const ctx = new OffscreenCanvas(1, 1).getContext('2d')!
-  let previous: { plan: Plan; height: number; voices: Vocal[] } | null, tex: Texture | null
-  function draw(f: LookFrame, plan: Plan) {
-    if (!f.voices.length) return null
-    const { w, h, box, voices } = f
-    if (
-      previous?.plan === plan &&
-      previous.height === box.h &&
-      ctx.canvas.width === w &&
-      ctx.canvas.height === h &&
-      voices.length === previous.voices.length &&
-      voices.every((v, i) => v === previous!.voices[i])
-    )
-      return tex
-    previous = { plan, voices, height: box.h }
-    if (!tex || ctx.canvas.width !== w || ctx.canvas.height !== h) {
-      tex?.free()
-      tex = g.texture(w, h)
-      ctx.canvas.width = w
-      ctx.canvas.height = h
-    }
-    ctx.clearRect(0, 0, w, h)
-    const side = region(plan, box).w
-    const zone =
-      side < box.w
-        ? { ...box, x: box.x + side + box.w * 0.05, w: box.w * 0.95 - side }
-        : { ...box, y: box.y + box.h * 0.72, h: box.h * 0.28 }
-    const step = zone.h / voices.length
-    for (const [i, v] of voices.entries()) {
-      const set = place(ctx, v, { ...zone, y: zone.y + i * step, h: step * 0.9 }, { voice: 2 })
-      for (const p of set.pieces) outline(ctx, p, Math.max(1.8, p.h * 0.055))
-      for (const p of set.reading) ink(ctx, p)
-    }
-    tex.from(ctx.canvas)
-    return tex
-  }
-  return {
-    draw,
-    clear() {
-      previous = null
-      tex?.free()
-      tex = null
-    },
-  }
+// Beside the lead if there is room, or under it.
+function second(plan: Plan, box: Box) {
+  const side = region(plan, box).w
+  return side < box.w
+    ? { x: box.x + side + box.w * 0.05, y: box.y + box.h * 0.25, w: box.w * 0.95 - side, h: box.h * 0.5 }
+    : { ...box, y: box.y + box.h * 0.72, h: box.h * 0.28 }
 }
 
 function focus(set: MetalLayout, f: LookFrame) {
@@ -548,6 +611,8 @@ function exposure(line: Scene) {
   return line.words.length > 6 || line.words[0].t > line.t + 0.14 ? 0.36 : 0
 }
 
+const blend = (a: number[], b: number[], k: number) => a.map((v, i) => mix(v, b[i], k))
+
 function colour(ink: Ink[], plan: Plan, seed: number) {
   const { line } = plan
   // The score holds a colour through rapid alternations to prevent flashes.
@@ -556,8 +621,20 @@ function colour(ink: Ink[], plan: Plan, seed: number) {
     invert = shine(rgb(pair.ground)) > 0.36
   const hue = rgb(pair.ground),
     accent = rgb(ink[(line.colour + 1) % 3].ground)
-  const blend = (a: number[], b: number[], k: number) => a.map((v, i) => mix(v, b[i], k))
   const finish = (seed >>> 7) % 4
+  // The other metal takes its colour from the third pair on the cover, pulled
+  // away from the ground until it reads.
+  const alloy = (ground: number[], least: number) => {
+    const up = shine(ground) < 0.3
+    let c: number[] = rgb(ink[(line.colour + 2) % 3].ground)
+    if (Math.hypot(...c.map((v, i) => v - ground[i])) < 0.35) c = accent
+    for (let n = 0; n < 24; n++) {
+      const [x, y] = [shine(c), shine(ground)]
+      if ((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) >= least) break
+      c = blend(c, up ? pale : dark, 0.12)
+    }
+    return { alloyLight: up ? blend(c, pale, 0.3) : c, alloyDark: blend(c, dark, 0.34) }
+  }
   const ground = blend(hue, dark, invert ? 0.86 : 0.62)
   const tint = blend(hue, accent, 0.28 + rand(seed) * 0.53)
   if (finish === 2 && !invert)
@@ -568,6 +645,7 @@ function colour(ink: Ink[], plan: Plan, seed: number) {
       pearl: blend(dark, hue, 0.18),
       film: 0,
       finish,
+      ...alloy(blend(bright, pale, 0.67), 4.5),
     }
   return {
     dark,
@@ -576,6 +654,7 @@ function colour(ink: Ink[], plan: Plan, seed: number) {
     pearl: pale,
     film: +invert,
     finish,
+    ...alloy(invert ? pale : ground, 4.5),
   }
 }
 
@@ -583,12 +662,10 @@ export function open(canvas: HTMLCanvasElement): LookView {
   const g = screen(canvas),
     render = g.program(metal)
   const cache = fields(g),
-    voices = replies(g),
     drops = new Float32Array(64)
   let plans: Plan[] | null, seed: number, tilt: number[]
   function clear() {
     cache.clear()
-    voices.clear()
     plans = null
   }
   return {
@@ -620,7 +697,7 @@ export function open(canvas: HTMLCanvasElement): LookView {
       cache.size(w, h, box)
       const a = cache.get(plan, region(plan, box), null, true)
       const b = next ? cache.get(next, region(next, box), a, progress > 0) : a
-      const backing = voices.draw(f, plan)
+      const backing = cache.replies(f.voices, plan, second(plan, box))
       const word = focus(a.set, f)
       const activeWord = [
         word.x + word.w / 2,
@@ -690,6 +767,14 @@ export function open(canvas: HTMLCanvasElement): LookView {
         }
       }
       const palette = colour(f.ink, plan, seed)
+      // A line that only the others sing is cast in their metal. Where the metal
+      // is the sheet around the letters, it is the letters that take the colour.
+      const theirs = mix(+!!line.aside, +!!(next ?? plan).line.aside, progress)
+      if (palette.film) palette.ground = blend(palette.ground, palette.alloyLight, theirs)
+      else {
+        palette.pearl = blend(palette.pearl, palette.alloyLight, theirs)
+        palette.tint = blend(palette.tint, palette.alloyDark, theirs)
+      }
       const preview = still ? 1 : exposure(line)
       const nextPreview = next ? exposure(next.line) : 1
       g.bind()
@@ -698,7 +783,12 @@ export function open(canvas: HTMLCanvasElement): LookView {
         current: a.field,
         upcoming: b.field,
         mask: a.mask,
-        backing: backing ?? a.mask,
+        backing: backing?.field ?? a.mask,
+        alloy: backing?.mask ?? a.mask,
+        wake: backing?.wake ?? a.mask,
+        sung: still ? 1e4 : backing ? t - backing.from : 0,
+        tall: backing?.tall ?? 1,
+        leaving: still || !backing ? 0 : smooth(1 - (Math.max(...f.voices.map((v) => v.end)) - t) / 0.12),
         size: [w, h],
         unit,
         time: still ? 0 : t,
@@ -716,7 +806,6 @@ export function open(canvas: HTMLCanvasElement): LookView {
         entry: next?.entry ?? 0,
         exitMode: exit,
         voice: !!backing,
-        hollow: !!line.aside,
         reserve,
         readingY,
         nextPreview,

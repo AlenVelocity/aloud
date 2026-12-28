@@ -1,6 +1,6 @@
 import type { Texture, Screen } from './gpu.js'
 import type { LookView, LookRecord, Box, Line, Vocal } from './types.js'
-import { clamp, ink, letters, mix, place, rand, rgb, screen, smooth, isJoined } from './kit.js'
+import { clamp, ink, letters, mix, place, rand, rgb, screen, smooth } from './kit.js'
 
 const maxGrains = 327_680
 
@@ -38,6 +38,9 @@ interface Stamp {
   map?: Texture
 }
 
+// The lead is pressed until it is solid. The second voice never is: it stays a
+// heap of loose grains in the shape of its letters, blown apart on every word.
+//
 // One plate of pigment. Each grain keeps its rank in the ink, even on a seek.
 
 export const context = 'webgl2'
@@ -54,9 +57,51 @@ const faceFragment = `
 uniform sampler2D mask;
 uniform vec3 dye;
 uniform float alpha, time, tick;
+// Loose grains: their size in pixels (0 for solid ink), how far they lie from
+// their place, how far a word throws them, and the clock they shift by.
+uniform vec4 loose;
+uniform vec3 second;
+uniform vec2 span;
+// When the latest word came. The ones before it lie still again.
+uniform float fresh;
 in vec2 uv;
 out vec4 result;
+vec4 randoms(uvec2 c,uint n){
+  uvec4 h=(c.x*2654435761u+c.y*1597334677u+n*2246822519u)*uvec4(1u,3266489917u,668265263u,374761393u);
+  h=(h^(h>>16u))*0x7feb352du;
+  return vec4(h^(h>>15u))/4294967296.;
+}
+// Is there large type here, of a word that has been sung, and is it the latest?
+float written(vec2 at,bool latest){
+  vec4 p=texture(mask,at);
+  float onset=round(p.r*255.)*tick;
+  bool same=abs(onset-fresh)<tick*.6;
+  return p.g<.5 && p.a>.5 && same==latest ? smoothstep(onset-.05,onset,time) : 0.;
+}
 void main(){
+  if(loose.x>0.){
+    // Each cell holds one grain and asks what is written where it came from.
+    // Three layers that don't line up, or the grid would show.
+    vec4 small=texture(mask,uv);
+    vec3 paint=dye;
+    float full=small.a*small.g, thrown=loose.z*exp(-7.*max(0.,time-fresh));
+    for(int k=0;k<3;k++){
+      float a=.5+1.1*float(k);
+      vec2 at=mat2(cos(a),sin(a),-sin(a),cos(a))*gl_FragCoord.xy/loose.x+.37*float(k)+4000.;
+      vec4 s=randoms(uvec2(at),uint(k)+7u);
+      vec4 r=randoms(uvec2(at),uint(k)+11u*uint(floor(loose.w+s.y+float(k))));
+      float turn=6.2832*r.x;
+      vec2 way=vec2(cos(turn),sin(turn))/span, rest=way*loose.y*r.z*r.z;
+      // Most grains stay close, so the word can be read as soon as it is sung.
+      float far=r.y*r.y*r.y*r.y;
+      float here=max(written(uv+rest,false),written(uv+rest+way*thrown*far,true));
+      float grain=smoothstep(.56,.36,length(fract(at)-.5-.3*(s.xz-.5)))*here;
+      paint=mix(paint,mix(dye,second,step(.7,r.w))*(.86+.14*s.w),grain);
+      full=max(full,grain);
+    }
+    result=vec4(paint,full*alpha);
+    return;
+  }
   vec4 p=texture(mask,uv);
   float onset=round(p.r*255.)*tick;
   result=vec4(dye,p.a*alpha*smoothstep(onset-.105,onset,time));
@@ -69,7 +114,7 @@ uniform vec3 dye, accent, ground;
 uniform sampler2D oldInk, newInk;
 uniform vec4 src, dst;
 uniform int leave, arrive, life, nextLife, waiting;
-uniform bool chorus, echo, hollow;
+uniform bool chorus, echo, unpressed;
 uniform float quietY, nextTurn;
 out vec3 pigment;
 
@@ -203,7 +248,7 @@ void main(){
     }
     // Stationary pigment is already in the sharp print.
     if(src.x>0. && scatter<1.55*src.y) pos=vec2(-2.);
-    if(echo || hollow) tone*=mix(.22,.94,smoothstep(.26,.62,dst.w));
+    if(echo || unpressed) tone*=mix(.22,.94,smoothstep(.26,.62,dst.w));
     if(echo) tone*=1.-.7*smoothstep(quietY-.1,quietY,pos.y);
     else tone*=1.-.92*smoothstep(quietY-.16,quietY,pos.y);
   }
@@ -280,6 +325,7 @@ function sequence({ scenes, vocals, seed, pace }: LookRecord) {
     l.leave = l.kind === 'before' ? 3 : l.hook ? 2 : Math.floor(pick(1) * 4)
     l.life = l.words?.some((w) => (w.release ?? 0) - w.t > 0.58) ? 2 : Math.floor(pick(2) * 3)
     l.style = pick(3) < 0.38 || l.hook ? 'orbit' : pick(4) < 0.5 ? 'rush' : 'press'
+    for (const v of l.voices) v.style ??= l.style
     l.turn = pick(5) < 0.5 ? -1 : 1
     const lastWord = l.words?.at(-1)?.t ?? l.t
     l.flight = Math.min(
@@ -308,41 +354,34 @@ function stamp(
 ) {
   const small = line.title
   const area = small ? inset({ ...box, y: (h - box.h) / 2 }, 0.52, 0.32) : inset(box, 0.98, 0.98)
-  const layout = line.lanes ? { voice: 2, align: 0.5 } : { style: small ? 'orbit' : line.style }
+  const layout = line.lanes
+    ? { voice: 2, align: 0.5, style: line.style }
+    : { style: small ? 'orbit' : line.style }
   const { pieces, reading } = place(scratch, line, area, layout)
-  // Outlines reach past the letters they go round.
-  const rim = 6 + Math.ceil(h * 0.022)
+  const other = !!(line.aside || line.kind)
+  // Loose grains land well outside the letters.
+  const rim = 6 + Math.ceil(h * (other ? 0.075 : 0.022))
   const x = Math.floor(area.x) - rim,
     y = Math.floor(area.y) - rim
   const width = Math.ceil(area.w) + rim * 2,
     height = Math.ceil(area.h) + rim * 2
   const c = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!
   c.translate(-x, -y)
-  const hollow = line.aside || line.kind
-  const stroke = Math.max(1.8, Math.min(w, h) * 0.0042)
   const tick = Math.max(0.01, ((line.words?.at(-1)?.t ?? line.t) - line.t) / 255)
   const durations = new Float32Array(256)
   const onsets = new Float32Array(256)
   // Red stores word time independently of the print's coverage.
   const order = []
   for (const p of pieces) {
-    if (hollow) {
-      // Leave room for both sides of the outline in tightly tracked faces.
-      scratch.font = p.font
-      if (!isJoined(p.text)) p.tracking = 6
-      scratch.letterSpacing = p.tracking + 'px'
-      const m = scratch.measureText(p.text)
-      p.left = m.actualBoundingBoxLeft
-      p.sx = p.w / (p.left + m.actualBoundingBoxRight || m.width)
-    }
     if (line.leave === 0 && !small) order.push(...letters(scratch, p))
     const delay = Math.min(255, Math.floor(Math.max(0, p.onset - line.t) / tick))
     onsets[delay] = p.onset - line.t
     durations[delay] = Math.min(63, (p.release ?? p.onset) - p.onset) / 64
-    c.fillStyle = c.strokeStyle = 'rgb(' + delay + ',0,0)'
-    ink(c, p, hollow ? Math.max(Math.min(stroke, p.sy * 7.5), p.top * 0.039) : 0)
+    c.fillStyle = 'rgb(' + delay + ',0,0)'
+    ink(c, p)
   }
-  c.fillStyle = '#000'
+  // Green marks small type, which stays solid.
+  c.fillStyle = '#0f0'
   for (const p of reading) ink(c, p)
   const readTop = reading.length ? Math.min(...reading.map((p) => p.y - p.top)) : h * 2
   const mask = s.texture(1, 1)
@@ -481,7 +520,7 @@ export function open(canvas: HTMLCanvasElement): LookView {
       const voices = l.voices.filter((v) => v.t <= t && v.end > t)
       const common = {
         waiting: l.arrive,
-        hollow: !!l.aside,
+        unpressed: !!l.aside,
         nextTurn: next?.turn ?? l.turn,
         quietY: Math.min(l.title ? 2 : a.quietY, voices.length ? (box.y + box.h * (1 - l.room)) / h : 2),
         size: [w, h],
@@ -503,13 +542,29 @@ export function open(canvas: HTMLCanvasElement): LookView {
         if (alpha <= 0) return
         gl.enable(gl.BLEND)
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+        const other = !!(line.aside || line.kind),
+          unit = Math.min(w, h),
+          fresh = (line.words ?? []).reduce((at, x) => (x.t <= t ? Math.max(at, x.t) : at), line.t) - line.t
+        // They are blown off again as the voice stops.
+        const gust = still || !line.kind ? 0 : smooth(1 - (line.end - t) / 0.16)
         face({
+          loose: other
+            ? [
+                Math.max(1.7, unit * 0.0031),
+                unit * (0.006 + 0.09 * gust),
+                still ? 0 : unit * (0.1 + 0.16 * wild),
+                still ? 0 : t * (0.7 + 1.6 * wild),
+              ]
+            : [0, 0, 0, 0],
+          second: dye,
+          span: [item.rect[2] * w, item.rect[3] * h],
+          fresh,
           mask: item.mask,
           rect: item.rect,
           tick: item.tick,
           dye: colour,
           time: still ? 100 : t - line.t + 0.008,
-          alpha,
+          alpha: alpha * (1 - gust * gust),
         })
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
         gl.disable(gl.BLEND)

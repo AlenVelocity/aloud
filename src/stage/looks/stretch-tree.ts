@@ -37,7 +37,6 @@ export interface Leaf {
   tone: number
   pull: number[]
   plan?: Plan
-  hollow?: boolean
 }
 export interface CutNode {
   leaf?: false
@@ -49,6 +48,8 @@ export interface CutNode {
   rest?: number[]
   heads?: number[]
   cues?: number[][]
+  /** The rows are one word bouncing, each lower than the one before. */
+  bounce?: boolean
 }
 export type Node = Leaf | CutNode
 export interface Cell extends Box {

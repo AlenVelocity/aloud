@@ -4,7 +4,7 @@ import type { Transform } from './dive-camera.js'
 import { chart } from './dive-mask.js'
 import { plan } from './dive-plan.js'
 import { times, after, inverse, about, SAME, spiral, sizeOf, fall, unfall } from './dive-camera.js'
-import type { LookView, LookRecord, LookFrame, Box, Ink, Piece } from './types.js'
+import type { LookView, LookRecord, LookFrame, Box, Ink, Piece, Vocal } from './types.js'
 import { place, rand, shine, sorted, clamp, smooth, mix, out } from './kit.js'
 import { SIGNS, pathOf } from './signs.js'
 
@@ -38,10 +38,24 @@ interface Paint {
 // the next and there is no outside. Where nobody sings, it falls through the
 // signs that sheet music has for a silence.
 //
+// The other singers are letters inside letters too: solid like the lead, with
+// rings of their own ink round them that open as they come in and fade with
+// distance, like the walls of the letters further out.
+//
 // plan() cuts the song into shots and decides how the camera gets from each
 // to the next. geometry() sets a shot's type and finds where in it the camera
 // can pass. Both are fixed for a song, so draw() only follows the clock.
 export const context = '2d'
+
+// The rings of a reply: how far out each one starts and ends, in the units a
+// letter is drawn in, and how much of the ink is left in it.
+const RINGS = [
+  [6, 10, 1],
+  [16, 19, 0.55],
+  [25, 27, 0.3],
+]
+// How many pixels of them to keep.
+const PRINTED = 24e6
 
 // Every light tone reads on every dark one, whatever the cover is.
 const css = (c: number[]) => `rgb(${c.map((v) => Math.round(clamp(v) * 255)).join(' ')})`
@@ -208,8 +222,7 @@ export function open(canvas: {
         return got ?? { x: g.x + g.w / 2, y: g.y + g.h / 2, s: 0.02 }
       }
       const doors: Door[] = []
-      if (s.way.pull)
-        doors.push((g.seat = { ...seek(s.hollow ? 'face' : 'ink', s.way.turn, 1), turn: s.way.turn }))
+      if (s.way.pull) doors.push((g.seat = { ...seek('ink', s.way.turn, 1), turn: s.way.turn }))
       s.way.copies.forEach((copy, k) => {
         const turn = s.way.copies[k + 1]?.turn ?? 0
         g.copies.push({ ...seek('ink', turn, 5 + k, { avoid: g.copies, need: clear(i, f) }), turn })
@@ -456,12 +469,7 @@ export function open(canvas: {
 
   const move = (m: Transform) => c.setTransform(m.a[0], m.a[1], -m.a[1], m.a[0], m.b[0], m.b[1])
 
-  function word(
-    p: Glyph,
-    m: Transform,
-    z: number,
-    { type, ground, hollow, width }: { type: string; ground: string; hollow?: boolean; width: number },
-  ) {
+  function word(p: Glyph, m: Transform, z: number, type: string) {
     move(z === 1 ? m : after(m, about(p.ox!, p.oy!, z)))
     if (p.path) {
       c.translate(p.x, p.y - p.top)
@@ -474,16 +482,97 @@ export function open(canvas: {
     c.scale(p.sx, p.sy)
     c.font = p.font
     c.letterSpacing = p.tracking + 'px'
-    if (hollow) {
-      // The letters are built from overlapping strokes. Filling the middle
-      // back in leaves one clean edge that stays sharp at any depth.
-      c.lineJoin = 'round'
-      c.strokeStyle = type
-      c.lineWidth = (2 * Math.min(width, p.h * 0.04)) / Math.sqrt(p.sx * p.sy)
-      c.strokeText(p.text, p.left, 0)
-      c.fillStyle = ground
-    } else c.fillStyle = type
+    c.fillStyle = type
     c.fillText(p.text, p.left, 0)
+  }
+
+  // Stroking large type costs more than the rest of a frame together, so each
+  // ring is printed once, a word at a time, and only scaled from then on.
+  const prints = new Map<Glyph, { tone: string; sheets: OffscreenCanvas[]; size: number; used: number }>()
+  let printed = 0,
+    count = 0
+  function forget(p: Glyph) {
+    printed -= prints.get(p)?.size ?? 0
+    prints.delete(p)
+  }
+  function print(p: Glyph, ground: number, type: number) {
+    const tone = ground + '|' + type,
+      made = prints.get(p)
+    if (made?.tone === tone) {
+      made.used = count
+      return made.sheets
+    }
+    forget(p)
+    const fine = Math.min(1, 320 / p.h),
+      sheets = RINGS.flatMap(([from, to, left]) =>
+        [to, from].map((edge, k) => {
+          const { w, h } = reach(p, edge),
+            sheet = new OffscreenCanvas(Math.ceil(w * fine), Math.ceil(h * fine)),
+            s = sheet.getContext('2d')!
+          s.scale(sheet.width / w, sheet.height / h)
+          s.translate((w - p.w) / 2, (h - p.top - drop(p)) / 2 + p.top)
+          s.scale(p.sx, p.sy)
+          s.font = p.font
+          s.letterSpacing = p.tracking + 'px'
+          s.lineJoin = 'round'
+          s.lineWidth = 2 * edge
+          s.fillStyle = s.strokeStyle = shade(ground, type, k ? 0 : left)
+          s.strokeText(p.text, p.left, 0)
+          s.fillText(p.text, p.left, 0)
+          return sheet
+        }),
+      ),
+      size = sheets.reduce((n, s) => n + s.width * s.height, 0)
+    // Make room, but never by dropping a word that is on screen.
+    for (const [old, { used }] of prints) if (printed + size > PRINTED && used < count - 1) forget(old)
+    prints.set(p, { tone, sheets, size, used: count })
+    printed += size
+    return sheets
+  }
+  const drop = (p: Glyph) => (p.bottom ?? 0) * p.sy
+  /** The ink of a word and a ring round it, with a pixel or two to spare. */
+  const reach = (p: Glyph, edge: number) => ({
+    w: p.w + 2 * edge * p.sx + 4,
+    h: p.top + drop(p) + 2 * edge * p.sy + 4,
+  })
+
+  // Outermost ring first, and all the words of one ring before the next, so
+  // that rings of neighbours run together instead of crossing.
+  function rings(list: { p: Glyph; m: Transform; z: number; since: number }[], ground: number, type: number) {
+    for (let j = RINGS.length - 1; j >= 0; j--)
+      for (const k of [0, 1])
+        for (const { p, m, z, since } of list) {
+          // They leave the letter one after another and stop a little late, like a ripple.
+          const s = (since - 0.02 - 0.055 * j) / 0.34,
+            // They close again as the camera goes in. A print that much larger would be a blur.
+            shut = smooth((Math.log2(sizeOf(m)) - 0.2) / 0.9),
+            open = (s <= 0 ? 0 : s >= 4 ? 1 : 1 - Math.exp(-4.6 * s) * Math.cos(5.4 * s)) * (1 - shut)
+          if (open < 0.02) continue
+          const edge = RINGS[j][1 - k],
+            full = reach(p, edge),
+            now = reach(p, edge * open)
+          move(z === 1 ? m : after(m, about(p.ox!, p.oy!, z)))
+          c.translate(p.x + p.w / 2, p.y + (drop(p) - p.top) / 2)
+          c.scale(now.w / full.w, now.h / full.h)
+          c.drawImage(print(p, ground, type)[2 * j + k], -full.w / 2, -full.h / 2, full.w, full.h)
+        }
+  }
+  // Print one word that is about to be sung, if there is one.
+  function prepare(k: number, f: LookFrame) {
+    if (printed > PRINTED) return
+    for (let i = k; i < Math.min(shots.length, k + 3); i++) {
+      if (!known.has(i)) return
+      const s = shots[i],
+        words = [
+          ...(s.reply ? geometry(i, f).set.pieces : []),
+          ...s.under.flatMap((v) => (f.t > v.end ? [] : reply(i, v, f).pieces)),
+        ]
+      const p = words.find((p) => prints.get(p)?.tone !== s.ground + '|' + s.type)
+      if (p) {
+        print(p, s.ground, s.type)
+        return
+      }
+    }
   }
 
   function lettering(
@@ -498,26 +587,15 @@ export function open(canvas: {
       scale = sizeOf(m)
     if (g.w * scale < 7) return
     c.globalAlpha = smooth((g.w * scale - 7) / 12)
-    const width = Math.max(2 * f.dpr, Math.min(f.w, f.h) * 0.009)
-    const look = {
-      type: shade(ground, type, 1),
-      ground: shade(
-        ground,
-        type,
-        (s.floods && !plain && !settled) || (s.floods && past)
-          ? smooth(((t - s.go) / (s.land - s.go)) * 2.6)
-          : 0,
-      ),
-      hollow: s.hollow,
-      width,
-    }
+    const colour = shade(ground, type, 1),
+      list: { p: Glyph; m: Transform; z: number; since: number; type: string; clip?: boolean }[] = []
     for (const p of g.set.pieces) {
       const x = p.x * m.a[0] - p.y * m.a[1] + m.b[0],
         y = p.x * m.a[1] + p.y * m.a[0] + m.b[1],
         far = (p.w + p.h) * scale
       if (x < -far || y < -far || x > f.w + far || y > f.h + far) continue
       if (settled || plain || !p.word || (past && s.live === 'stroke')) {
-        word(p, m, 1, look)
+        list.push({ p, m, z: 1, since: settled || plain ? 9 : t - s.cue, type: colour })
         continue
       }
       const since = t - p.onset!,
@@ -526,39 +604,60 @@ export function open(canvas: {
         1 + Math.min(p.give!, 0.095) * smooth((since + 0.045) / 0.045) * Math.exp(-8 * Math.max(0, since))
       // Once the camera lets go every word is there, whatever it came in by. Its
       // kick still has to fade by itself, or the last word jumps back into place.
-      if (past || s.live === 'kick') word(p, m, kick, look)
-      else if (s.live === 'tone') word(p, m, kick, { ...look, type: shade(ground, type, 0.3 + 0.7 * on) })
+      if (past || s.live === 'kick') list.push({ p, m, z: kick, since, type: colour })
+      else if (s.live === 'tone')
+        list.push({ p, m, z: kick, since, type: shade(ground, type, 0.3 + 0.7 * on) })
       else if (s.live === 'seeds') {
         const k = out((since + 0.05) / 0.14)
-        word(p, m, mix(0.13, 1, k) * (since > 0 ? kick : 1), { ...look, width: look.width * mix(3, 1, k) })
+        list.push({ p, m, z: mix(0.13, 1, k) * (since > 0 ? kick : 1), since, type: colour })
       } else {
         // Pull back out of the stroke until it is a word.
         const k = out((since + 0.05) / 0.13)
-        if (k <= 0) continue
-        c.save()
-        move(m)
-        c.beginPath()
-        c.rect(p.x - 2, p.y - p.top - 2, p.w + 4, p.h + 4)
-        c.clip()
-        word(p, m, mix(7, 1, k), look)
-        c.restore()
+        if (k > 0) list.push({ p, m, z: mix(7, 1, k), since, type: colour, clip: true })
       }
     }
-    c.fillStyle = look.type
-    for (const p of g.set.reading) word(p, m, 1, { ...look, hollow: false })
+    // The coloured copies on the way in fly past too fast for rings.
+    if (s.reply && !plain) rings(list, ground, type)
+    for (const { p, z, type, clip } of list) {
+      if (!clip) {
+        word(p, m, z, type)
+        continue
+      }
+      c.save()
+      move(m)
+      c.beginPath()
+      c.rect(p.x - 2, p.y - p.top - 2, p.w + 4, p.h + 4)
+      c.clip()
+      word(p, m, z, type)
+      c.restore()
+    }
+    for (const p of g.set.reading) word(p, m, 1, colour)
     c.globalAlpha = 1
   }
 
   // The voice under the lead hangs at another depth, so it slides against it.
   const setting = new Map<string, { pieces: Glyph[]; reading: Glyph[] }>()
+  function reply(i: number, v: Vocal, f: LookFrame) {
+    const s = shots[i],
+      { strip } = geometry(i, f),
+      id = i + ':' + s.under.indexOf(v)
+    let set = setting.get(id)
+    if (!set) {
+      // Voices that sing at once share the strip.
+      const all = s.under.filter((o) => o.t < v.end && o.end > v.t),
+        h = strip!.h / all.length
+      const lane = { ...strip!, y: strip!.y + all.indexOf(v) * h, h: all.length > 1 ? h * 0.86 : h }
+      set = place(c, v, lane, { voice: 2, style: s.style, align: s.align })
+      setting.set(id, set)
+    }
+    return set
+  }
   function company(i: number, m: Transform, t: number, f: LookFrame) {
     const s = shots[i],
       g = geometry(i, f)
-    s.under.forEach((v, n) => {
+    s.under.forEach((v) => {
       if (t < v.t - 0.16 || t > v.end + 0.12 || (f.still && (t < v.t || t > v.end))) return
-      const id = i + ':' + n
-      if (!setting.has(id)) setting.set(id, place(c, v, g.strip!, { voice: 2 }))
-      const set = setting.get(id)!,
+      const set = reply(i, v, f),
         x = g.strip!.x + g.strip!.w / 2,
         y = g.strip!.y + g.strip!.h / 2
       const come = f.still ? 1 : out((t - v.t + 0.16) / 0.3),
@@ -571,18 +670,14 @@ export function open(canvas: {
         about(x, y, z * (f.still ? 1 : 1 + 0.05 * clamp((t - v.t) / 2))),
       )
       c.globalAlpha = Math.min(1, come * 1.6) * (1 - leave)
-      const look = {
-        type: shade(s.ground, s.type, 1),
-        ground: shade(s.ground, s.type, 0),
-        hollow: true,
-        width: Math.max(1.4 * f.dpr, Math.min(f.w, f.h) * 0.0055),
-      }
-      for (const p of set.pieces) {
-        p.ox = p.x + p.w / 2
-        p.oy = p.y - p.top / 2
-        word(p, after(m, own), 1, look)
-      }
-      for (const p of set.reading) word(p, after(m, own), 1, { ...look, hollow: false })
+      const at = after(m, own),
+        type = shade(s.ground, s.type, 1)
+      rings(
+        set.pieces.map((p) => ({ p, m: at, z: 1, since: f.still ? 9 : t - v.t })),
+        s.ground,
+        s.type,
+      )
+      for (const p of [...set.pieces, ...set.reading]) word(p, at, 1, type)
       c.globalAlpha = 1
     })
   }
@@ -597,6 +692,7 @@ export function open(canvas: {
       setting.clear()
     },
     draw(f) {
+      count++
       const { w, h, t } = f,
         now = [w, h, f.box.x, f.box.y, f.box.w, f.box.h].join()
       if (now !== size) {
@@ -611,6 +707,8 @@ export function open(canvas: {
         inks = pairs
         palette = tones(f.ink)
         shades.clear()
+        prints.clear()
+        printed = 0
       }
       c.setTransform(1, 0, 0, 1, 0, 0)
       c.globalAlpha = 1
@@ -716,10 +814,12 @@ export function open(canvas: {
         if (next) soon.push(next.to + 1, next.to + 2, next.to + 3)
         const i = soon.find((i) => i < shots.length && !known.has(i))
         if (i) geometry(i, f)
+        else prepare(k, f)
       }
     },
     close() {
       known.clear()
+      prints.clear()
     },
   }
 }

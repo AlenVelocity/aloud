@@ -20,7 +20,7 @@ The build reaches into `../src` and `../fonts`. On Vercel the root directory is 
 ## How it is put together
 
 - The stage plays a song record like the app’s, drawn by the app’s own looks. Until somebody types, that is five lines of the page’s own copy, each in a look that does what the line says.
-- Type a line, or tap the words that are up, and it plays back in that timing, once in each of the eight looks made of words. The last few words come back hollow, as a second voice. On a phone the letters go on the stage itself, above the keyboard.
+- Type a line, or tap the words that are up, and it plays back in that timing, once in each of the eight looks made of words. The last few words come back as a second voice. On a phone the letters go on the stage itself, above the keyboard.
 - There are four sections, and scrolling between them is the Dive look with the scrollbar as its clock. The panel in the dock belongs to the nearest section.
 - The dock stays put, in colours from the cover. Its buttons are words in Anton. On a phone the words stretch to fill their boxes. On a desktop they keep their natural shape, because that much stretching flattens them, and the app’s seek dial shows which section you are in.
 - The page has no sound, sets no cookies and counts nobody. A line or a picture stays in the browser. The only request to another server asks GitHub for the newest release, when somebody gets to the download.

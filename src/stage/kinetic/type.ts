@@ -9,6 +9,7 @@ interface Run extends Span {
   top: number
   bottom: number
   onset: number
+  loose: number
 }
 type Row = ReturnType<typeof row>
 function isHeadline({ word }: Run) {
@@ -57,11 +58,14 @@ function measure(
   caps: boolean,
   limit: number,
   condensed = false,
+  loose = 0,
 ) {
   const font = condensed
     ? `400 ${em}px ${TALL}`
     : `${weight} ${em}px ${faceFor(spans.map((p) => p.text).join(' '))}`
-  const tracking = isSolid(spans.map((p) => p.text).join('')) ? 0 : condensed ? 1 : weight > 800 ? -4 : -2
+  const tracking = isSolid(spans.map((p) => p.text).join(''))
+    ? 0
+    : loose + (condensed ? 1 : weight > 800 ? -4 : -2)
   ctx.font = font
   ctx.letterSpacing = tracking + 'px'
   const runs: Run[] = []
@@ -88,6 +92,7 @@ function measure(
       w: left + right || m.width,
       top: m.actualBoundingBoxAscent,
       onset: 0,
+      loose,
       bottom: m.actualBoundingBoxDescent,
     })
   }
@@ -95,7 +100,7 @@ function measure(
   return runs
 }
 
-const gap = (p: Run) => (p.space ? 36 : 4)
+const gap = (p: Run) => (p.space ? 36 + 2 * p.loose : 4 + p.loose)
 function row(runs: Run[]) {
   const top = Math.max(...runs.map((p) => p.top))
   const bottom = Math.max(...runs.map((p) => p.bottom))
@@ -178,30 +183,33 @@ function arrange(runs: Run[], count: number, caption: boolean, unspaced: boolean
   return wrap(runs, count)
 }
 
-export function compose(ctx: Metrics, line: LayoutLine, style: string, aspect: number) {
+// A caption is a second voice: one even size in a wide strip, in the same capitals and
+// the same faces as the line it goes with. A long one takes the tall face, to stay large.
+export function compose(ctx: Metrics, line: LayoutLine, style: string, aspect: number, caption = false) {
   const { id = 0 } = line
-  const caption = style === 'caption',
-    solid = isSolid(line.text),
+  const solid = isSolid(line.text),
     unspaced = isUnspaced(line.text),
     back = isRTL(line.text)
-  const condensed = !caption && !solid && style !== 'orbit'
+  const condensed = !solid && (style !== 'orbit' || (caption && line.text.length > 18))
   const limit = Math.max(7, aspect * 6)
-  const runs = measure(ctx, spansOf(line), caption ? 750 : 1000, !caption, limit, condensed)
+  // Second voices are drawn with something round their letters, so those stand further apart.
+  const runs = measure(ctx, spansOf(line), 1000, true, limit, condensed, caption ? 6 : 0)
   const width = row(runs).w / em
-  const target = Math.sqrt(width / Math.min(caption ? 16 : 3, aspect) / (caption ? 5 : 1.23))
+  // A caption stays on one row until a second one would make it a good deal larger.
+  const target = Math.sqrt(width / Math.min(caption ? 16 : 3, aspect) / (caption ? 1.33 : 1.23))
   const feature = !caption && !unspaced && runs.length >= 3 && runs.at(-1)!.text.length >= 3
   const count = Math.max(feature ? 2 : 1, Math.round(target + (caption ? 0 : 0.24)))
   const rows = arrange(runs, count, caption, unspaced)
   let hero = rows.findIndex((r) => r.runs.some((p) => isHeadline(p)))
   if (hero < 0) hero = rows.length - 1
   // Mix a broad, heavy grotesk with the tall face inside one composition.
-  if (condensed && (rows.length > 1 || line.hook)) {
+  if (condensed && !caption && (rows.length > 1 || line.hook)) {
     rows[hero] = row(measure(ctx, rows[hero].runs, 1000, true, Infinity))
   }
   const widest = Math.max(...rows.map((r) => r.w))
   let last = line.t ?? 0
   const timed = !!line.words?.length
-  const align = line.hook || style === 'orbit' ? 0.5 : style === 'fold' ? 1 : 0
+  const align = caption || line.hook || style === 'orbit' ? 0.5 : style === 'fold' ? 1 : 0
   rows.forEach((r, i) => {
     r.hero = i === hero
     for (const p of r.runs) {
@@ -210,8 +218,8 @@ export function compose(ctx: Metrics, line: LayoutLine, style: string, aspect: n
     }
     r.start = r.runs[0].onset
     r.scale = caption ? 1 : Math.min(r.hero ? 3.25 : 2, widest / r.w)
-    r.stretch = style === 'press' && !solid && r.hero ? 0.87 : 1
-    r.align = caption ? 1 : style === 'rush' && !line.hook ? (i + (id >>> 4)) % 2 : back ? 1 - align : align
+    r.stretch = style === 'press' && !caption && !solid && r.hero ? 0.87 : 1
+    r.align = style === 'rush' && !caption && !line.hook ? (i + (id >>> 4)) % 2 : back ? 1 - align : align
     if (back) turn(r)
   })
   const w = Math.max(...rows.map((r) => r.w * r.scale * r.stretch))

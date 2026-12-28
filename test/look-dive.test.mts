@@ -41,10 +41,9 @@ test('every song is one readable chain that lands on its cues', () => {
         assert.ok(s.go > heard, 'it stays until its last word')
       const { way } = next,
         first = way.copies[0]
-      if (way.pull) assert.equal(next.hollow ? next.ground : next.type, s.ground)
+      if (way.pull) assert.equal(next.type, s.ground)
       else assert.equal(first?.ground ?? next.ground, way.region === 'ink' ? s.type : s.ground)
-      if (way.kind === s.way?.kind)
-        assert.ok(way.kind === 'echo' || s.hollow || !/[a-z]/i.test(s.line.text), way.kind)
+      if (way.kind === s.way?.kind) assert.ok(way.kind === 'echo' || !/[a-z]/i.test(s.line.text), way.kind)
     })
   }
 })

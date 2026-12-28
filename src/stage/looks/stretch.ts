@@ -135,7 +135,7 @@ export function open(canvas: HTMLCanvasElement): LookView {
     bounce: number,
     still: boolean,
     tones: Tones
-  const { stamp, face, drawCells, blendOf, begin } = openPaint(c)
+  const { stamp, face, drawCells, others, begin } = openPaint(c)
 
   // -- setting a line --
 
@@ -407,7 +407,20 @@ export function open(canvas: HTMLCanvasElement): LookView {
     spoken.set(i, p)
     return p
   }
-  // A second voice is set for the shape of the hole it gets.
+  // How high the word stands and how high it comes back up, twice.
+  const BOUNCE = [0.6, 0.26, 0.14]
+  const spokenShares =
+    (v: Vocal, t: number) =>
+    (n: CutNode): number[] => {
+      if (!n.bounce) return n.rest!
+      const now = BOUNCE.map((x, i) =>
+        i && !still ? Math.max(0.0022, x * snap(t - v.t - 0.02 - 0.12 * i, bounce)) : x,
+      )
+      const all = sum(now)
+      return now.map((x) => x / all)
+    }
+  // A second voice is set for the shape of the hole it gets. A short one bounces
+  // in it: the same words again, squashed flatter each time.
   function voiceTree(p: Speech, aspect: number) {
     const id = Math.round(Math.log(aspect) * 3)
     let root = p.cuts.get(id)
@@ -432,10 +445,25 @@ export function open(canvas: HTMLCanvasElement): LookView {
         }
       }
     if (!root) throw new Error('Empty second voice')
-    leavesOf(root).forEach((w, i) => {
-      w.hollow = true
-      w.tone = i % 2
-    })
+    const short = leavesOf(root).length < 3 && Array.from(p.v.text).length < 13
+    if (short && aspect < 4.5) {
+      const rows = BOUNCE.map((_, i): Node => {
+        const list = wordsOf(p.v)
+        list.forEach((w, k) => (w.tone = (i + k) % 3))
+        const row = box('x', list)
+        if (isRTL(p.v.text)) mirror(row)
+        // Flat letters come from the broad face, or they would be all sideways.
+        if (i)
+          for (const w of list)
+            if (!w.cj) {
+              w.glyphs = lettering(w, wide())
+              natural(w)
+            }
+        return row
+      })
+      root = { axis: 'y', kids: rows, bounce: true }
+      natural(root)
+    } else leavesOf(root).forEach((w, i) => (w.tone = i % 2))
     settle(root, p.seed, 0.15)
     p.cuts.set(id, root)
     return root
@@ -507,6 +535,7 @@ export function open(canvas: HTMLCanvasElement): LookView {
         const room = across ? [W * want, bottom] : [W, bottom * want]
         const turned = !p.cj && room[0] < room[1] * 0.62
         const tree = voiceTree(p, turned ? room[1] / room[0] : room[0] / room[1])
+        const shares = spokenShares(v, t)
         let share = open * want
         const breaks = P && N.voice === v
         if (breaks) share = mix(share, 1, E)
@@ -531,10 +560,10 @@ export function open(canvas: HTMLCanvasElement): LookView {
                 : null
             if (turned) {
               const cells: Cell[] = []
-              lay(tree, 0, 0, h, w, (n) => n.rest!, cells, burst)
+              lay(tree, 0, 0, h, w, shares, cells, burst)
               for (const q of cells)
                 sink.push({ ...q, turn: [x, y + h], x: x + q.y, y: y + h - q.x - q.w, w: q.h, h: q.w })
-            } else lay(tree, x, y, w, h, (n) => n.rest!, sink, burst)
+            } else lay(tree, x, y, w, h, shares, sink, burst)
             return mark
           },
         })
@@ -725,9 +754,7 @@ export function open(canvas: HTMLCanvasElement): LookView {
       }
       tones = begin(f.ink, W, H, G, still, bounce, record.seed)
       const { out, N, P, E, cap, bottom } = build(f.t, f)
-      // The second voice wears the pair the lead is not wearing.
-      const v = tones[(P && E < 0.5 ? P : N).scene.colour === 1 ? 0 : 1][0]
-      tones.voice = [v, [blendOf(v[0]), v[1]]]
+      tones.voice = others((P && E < 0.5 ? P : N).scene.colour)
       drawCells(out, f.t)
       if (cap >= 1) {
         const gone = P?.cap ? cap * (1 - E) : 0
