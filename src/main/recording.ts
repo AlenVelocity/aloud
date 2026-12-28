@@ -4,6 +4,8 @@ export interface CurrentSong extends Recording {
   key: string
   art?: string
   sharp?: boolean
+  /** Not played by Apple Music, so nothing in its cache is there because of it. */
+  elsewhere?: boolean
   film?: string | null
   lyrics?: Lyrics
   palette?: string

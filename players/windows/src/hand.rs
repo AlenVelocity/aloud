@@ -3,7 +3,7 @@
 pub const SECOND: f64 = 1e7; // Windows counts time in tenths of a microsecond
 pub const EPOCH: i64 = 116_444_736_000_000_000; // and from the year 1601
 
-/// Apple Music, and nothing else: a browser playing a video has a session of its own in the same list.
+/// Apple Music and iTunes, whose times are read by Hand below. For any other player see plain.rs.
 pub fn is_apple(id: &str) -> bool { let i = id.to_lowercase(); i.contains("applemusic") || i.contains("itunes") }
 
 /// Apple Music writes "artist — album" into the artist field and leaves the album empty.

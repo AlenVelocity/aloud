@@ -1,4 +1,4 @@
-// Listens to Apple Music's own sound, and to no other program, to get three loudness numbers: low, mid and high. The sound only
+// Listens to the sound of one music app, and to no other program, to get three loudness numbers: low, mid and high. The sound only
 // passes through memory, is never saved or sent anywhere, and this runs only while a visual is on screen.
 use std::f32::consts::{FRAC_1_SQRT_2, PI};
 use std::mem::{size_of, ManuallyDrop};

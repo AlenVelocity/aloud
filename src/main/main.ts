@@ -8,6 +8,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { declare, serve, ROOT } from './scheme.js'
 import { startPlayer } from './player/index.js'
+import { createPlayers } from './players.js'
+import { iconUrl } from './artwork.js'
 import { makeLighting } from './lighting.js'
 import { preferences } from './settings.js'
 import { createPlayback } from './playback.js'
@@ -67,13 +69,8 @@ function onState(state: PlayerState) {
   if (!accepted) return
   const { key, report } = accepted
   lighting.hear(report, key)
-  tell('state', {
-    state: report.state,
-    pos: report.pos ?? 0,
-    at: report.at ?? Date.now(),
-    waiting: !!report.waiting,
-    key,
-  })
+  players.heard(report, !!key)
+  tell('state', playback.reported(report, key))
   awake()
 }
 function open(focus: boolean) {
@@ -138,6 +135,7 @@ const { control, listen, seekResult, reconnect } = transport({
   sync,
   send: (command) => player?.send(command),
 })
+const players = createPlayers(settings, save, tell, (command) => player?.send(command), iconUrl)
 const toggle = () => {
   if (win?.isVisible() && !win.isMinimized()) {
     if (win.isFullScreen()) win.setFullScreen(false)
@@ -172,9 +170,12 @@ ipcMain.on('aloud', async (e, ...args: unknown[]) => {
       full: win.isFullScreen(),
       quiet,
     })
+    if (!mac) players.show()
     if (song) tell('song', wire(song))
     if (last) onState(last)
   } else if (type === 'do') control(v)
+  else if (type === 'player') players.pick(v)
+  else if (type === 'auto') players.auto(v)
   else if (type === 'nudge' && song && v.key === song.key) {
     if (v.by) settings.nudge[v.key] = v.by
     else delete settings.nudge[v.key]
@@ -267,7 +268,14 @@ app.whenReady().then(() => {
   setTimeout(tidyCovers, coverCleanupDelayMs)
   player = startPlayer(ROOT)
   player.on('state', onState)
-  player.on('began', reconnect)
+  // The first one has begun by now. Each waits a moment for this before it looks.
+  if (!mac) players.follow()
+  player.on('began', () => {
+    if (!mac) players.follow()
+    reconnect()
+  })
+  player.on('players', players.hear)
+  player.on('icon', players.icon)
   player.on('seek', seekResult)
   player.on('level', ({ value, low, mid, high }) => tell('level', { value, low, mid, high }))
   player.on('art', onArt)

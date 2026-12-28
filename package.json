@@ -3,7 +3,7 @@
   "productName": "Aloud",
   "version": "0.2.0-dev",
   "private": true,
-  "description": "Shows the words of whatever Apple Music is playing.",
+  "description": "Shows the words of the song you are playing.",
   "homepage": "https://github.com/AlenVelocity/aloud",
   "repository": {
     "type": "git",

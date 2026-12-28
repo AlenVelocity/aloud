@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' data:">
 <title>Aloud</title>
 <link rel="stylesheet" href="page.css">
 <body class="empty">
@@ -11,11 +11,13 @@
 <div id="film"></div>
 <div id="grab"></div>
 <button id="idle" hidden></button>
+<button id="elsewhere" popovertarget="players" hidden>Pick from what’s open</button>
 
 <main id="now">
   <div id="cover"></div>
   <div id="meta">
-    <div id="name"><h1 id="title"></h1><p id="artist"></p>
+    <div id="name"><h1 id="title"></h1>
+      <div id="by"><p id="artist"></p><button id="player" popovertarget="players" title="Choose a player (P)" hidden><span id="playerName"></span><svg viewBox="0 0 10 10"><path d="M1.8 3.4 5 6.6l3.2-3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
       <p id="preview" aria-hidden="true"><span id="stamp"></span><span id="cue"></span></p><p id="about"></p></div>
     <button id="options" aria-label="Look and lyrics" title="Look and lyrics (L)" popovertarget="tools" hidden>
       <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
@@ -53,6 +55,13 @@
     </div>
   </div>
 </main>
+
+<div id="players" popover role="dialog" aria-label="Players">
+  <div id="open" role="radiogroup" aria-label="Which player to follow"></div>
+  <div class="row"><span>Auto-switch</span><div id="auto" class="scale throw" aria-label="Auto-switch" aria-describedby="autoSays"></div>
+    <button id="autoValue" class="value">On</button></div>
+  <p id="autoSays" aria-live="polite"></p>
+</div>
 
 <div id="window" class="chrome">
   <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path id="fullshape" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg></button>

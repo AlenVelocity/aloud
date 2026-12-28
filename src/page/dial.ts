@@ -53,19 +53,19 @@ export function makeDial({ clock, info, seek, wake, cueAt }: DialOptions) {
     return bounded((e.clientX - rect.left) / rect.width, 1)
   }
   function target() {
-    const { song, windows } = info()
-    return song && over !== null ? seekTarget(over * song.dur, song.dur, windows) : null
+    const { song, whole } = info()
+    return song && over !== null ? seekTarget(over * song.dur, song.dur, whole) : null
   }
   function hover(value: number | null, fine = false) {
     over = value
     track.classList.toggle('over', over !== null)
-    const { windows } = info(),
+    const { whole } = info(),
       time = target()
     if (over === null || time === null) return
     near = over
     const text = cueAt(time)
     if (cue.textContent !== text) cue.textContent = text
-    stamp.textContent = clockText(time) + (fine && !windows ? '.' + (Math.floor(time * 10) % 10) : '')
+    stamp.textContent = clockText(time) + (fine && !whole ? '.' + (Math.floor(time * 10) % 10) : '')
     track.style.setProperty('--pos', over * 100 + '%')
   }
   function drag(e: PointerEvent) {
@@ -164,6 +164,14 @@ export function makeDial({ clock, info, seek, wake, cueAt }: DialOptions) {
   }
   return {
     cancel,
+    /** A player that can't be moved still says where it is. */
+    fix(fixed: boolean) {
+      if (track.classList.contains('fixed') === fixed) return
+      cancel()
+      track.classList.toggle('fixed', fixed)
+      track.setAttribute('aria-disabled', String(fixed))
+      track.tabIndex = fixed ? -1 : 0
+    },
     get held() {
       return pointer !== null
     },

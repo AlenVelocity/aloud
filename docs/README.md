@@ -1,6 +1,6 @@
 # How Aloud works
 
-Aloud takes a report from Apple Music, such as “this recording was at 7.55 seconds when I checked”, and turns it into a picture. The interesting part is how much it can decide **before** it knows which frame to draw. It can choose the right recording, match a syllable to a word, recognise a repeated line, decide where a backing singer belongs and plan how to move through a letter. Then a seek, a replay or even a scroll on the website can ask for a particular moment.
+Aloud takes a report from a music player, such as “this recording was at 7.55 seconds when I checked”, and turns it into a picture. The interesting part is how much it can decide **before** it knows which frame to draw. It can choose the right recording, match a syllable to a word, recognise a repeated line, decide where a backing singer belongs and plan how to move through a letter. Then a seek, a replay or even a scroll on the website can ask for a particular moment.
 
 This is a guide to the code on [main at dbc578e](https://github.com/AlenVelocity/aloud/tree/dbc578e6b686ea474c13aa33cf1eb37e3bdb73a9), with desktop version 0.1.2. It covers the checked-in app, native helpers, website and production tools. Examples use the repository's own test material and small synthetic inputs. Where a commit or comment explains a decision, the guide points to it. Discussions of alternatives are engineering judgments about the existing constraints.
 
@@ -27,7 +27,7 @@ A single duration for the whole line would force at least one mistake here. The 
 | Chapter | Questions it answers |
 | --- | --- |
 | [1. The desktop app](desktop.md) | How does the window start? What crosses IPC? How can a seek feel immediate? How do the cover, controls, motion and adaptive resolution work? |
-| [2. Apple Music and the room](players.md) | What do Swift and Rust actually ask the OS? Why is Windows timing difficult? What can the meter hear? How does SignalRGB keep running? |
+| [2. The players and the room](players.md) | What do Swift and Rust actually ask the OS? Which player does Aloud follow? Why is Apple Music’s timing difficult on Windows? What can the meter hear? How does SignalRGB keep running? |
 | [3. The words](words.md) | Which copy wins? What happens to bad word marks, translations, duets, imports and readings in different scripts? |
 | [4. The stage and every look](looks.md) | How do type, palette, composition and the camera work? Where do Canvas 2D, textures, particles and shaders each earn their place? |
 | [5. The website](site.md) | How does a keystroke become a performance? How does the scrollbar drive Dive? Why do the dock letters keep different proportions on a phone and a desk? |
@@ -38,7 +38,7 @@ For one effect, jump straight to [Lyrics](looks.md#lyrics), [Auto](looks.md#auto
 ## Who owns what
 
 ```text
-Apple Music on the computer
+Apple Music, and on Windows any other player
     │  playback reports and control requests
     ▼
 Swift on macOS or Rust on Windows
@@ -87,7 +87,7 @@ Versions here are the resolved versions in the two lockfiles. The [root manifest
 3. **Score and record** are two related objects in [the page](../src/page/app.ts). The variable `score` holds the lines for scrolling Lyrics. [Song preparation](../src/page/prepare-song.ts) calls `score` in [kinetic/score.js](../src/stage/kinetic/score.ts). It builds the `record` of scenes and vocals for the other looks. Auto's `shots` select renderers over that record. Dive has its own more granular shot plan inside one renderer.
 4. **Frame** is what a look needs now. It has the scene and neighbours, active voices, drawing box, palette, time, discontinuity flag, motion preference, energy and levels. Absolute song time controls the content. Some effects also retain a short history or respond to live sound, so identical time alone cannot guarantee identical pixels.
 
-### Reproduce the example without opening Apple Music
+### Reproduce the example without opening a music app
 
 From the repository root with dependencies installed, this exercises the real modules in Node.
 

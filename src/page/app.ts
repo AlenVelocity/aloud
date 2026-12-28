@@ -1,7 +1,7 @@
 import { drawing } from './drawing.js'
 import type { LookId, LookRecord } from '../stage/looks/types.js'
 import type { Song, MainMessages, Settings, AloudBridge } from '../shared/ipc.js'
-import type { PlaybackState } from '../shared/player.js'
+import type { Can, PlaybackState } from '../shared/player.js'
 import type { Shot } from '../stage/looks/director.js'
 import { prepareSong, type PageScore } from './prepare-song.js'
 import { selectLook, type VisibleLook } from './selection.js'
@@ -27,12 +27,6 @@ const clock = makeClock(),
   ears = makeEars(),
   now = () => performance.now()
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-const SAYS: Partial<Record<PlaybackState, string>> = {
-  closed: 'Open Apple Music',
-  stopped: 'Play a song',
-  denied: 'Let Aloud see Apple Music',
-  broken: 'Can’t reach Apple Music',
-}
 let stage: ReturnType<typeof openStage>, looks: ReturnType<typeof openLooks>
 let song: Song | null = null,
   state: PlaybackState = 'stopped',
@@ -164,7 +158,12 @@ document.addEventListener('visibilitychange', () => tell())
 
 // ---- timing and seeking
 let windows = false,
-  sync = 0
+  sync = 0,
+  app: string | null = null,
+  allowed: Can | null = null
+// The Mac's helper gives no name, because it only knows this one.
+const player = () => app ?? (windows ? 'This player' : 'Apple Music')
+const whole = () => allowed?.whole ?? windows
 // Screen coordinates and seek requests are in song time. The Windows offset
 // is for sound that reaches the ears late, so it only counts while it plays.
 const playerOffset = () => (state === 'playing' ? sync : 0)
@@ -176,7 +175,7 @@ const follow = () => {
 const ui = makeControls({
   clock: playhead,
   say: window.aloud.say,
-  info: () => ({ song, nudge, windows, sync, wild: set.wild }),
+  info: () => ({ song, nudge, whole: whole(), sync, wild: set.wild }),
   setNudge,
   setSync,
   setWild,
@@ -202,7 +201,8 @@ function setNudge(by: number) {
   wakeUp()
 }
 function seek(positionSeconds: number) {
-  playhead.seek(song, positionSeconds, windows, follow)
+  if (allowed?.seek === false) return ui.note(`${player()} can’t be moved from here`)
+  playhead.seek(song, positionSeconds, windows, follow, whole())
 }
 const display = viewport(canvas, wakeUp)
 const cover = coverPresentation(reduced, (art, img) => {
@@ -236,6 +236,15 @@ function endFilm() {
 }
 
 // With no song there is one thing in the window: what to do about it.
+const invitation = (): string | undefined =>
+  ({
+    closed: windows && !app ? 'Open a music app' : 'Open ' + player(),
+    stopped: 'Play a song',
+    denied: 'Let Aloud see Apple Music',
+    broken: windows ? 'Can’t see what’s playing' : 'Can’t reach Apple Music',
+    playing: undefined,
+    paused: undefined,
+  })[state]
 let idleTimer = 0
 function idle(text?: string | null, press = false) {
   clearTimeout(idleTimer)
@@ -268,7 +277,7 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
   },
   seekFailed(s) {
     if (!playhead.recover(song, s)) return
-    ui.note('Apple Music couldn’t seek here')
+    ui.note(`${player()} couldn’t seek here`)
     wakeUp()
   },
   full(f) {
@@ -317,7 +326,14 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
     presentSong(song)
     if (song.art) cover.updateCover(song)
   },
+  players(all) {
+    ui.players.hear(all)
+  },
   state(s) {
+    app = s.app
+    allowed = s.can
+    ui.allow(allowed)
+    ui.players.source(s)
     if (state !== s.state) {
       state = s.state
       ui.state(state)
@@ -342,7 +358,10 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
     if (!s.key) {
       body.add('empty')
       cover.updateCover(null)
-      idle(SAYS[state] ?? $('idle').textContent, state !== 'broken')
+      idle(
+        invitation() ?? $('idle').textContent,
+        state !== 'broken' && !(state === 'closed' && windows && !app),
+      )
     } else idle()
   },
 }
@@ -457,6 +476,9 @@ typeReady().then(() => {
       case 'state':
         hear.state(data)
         break
+      case 'players':
+        hear.players(data)
+        break
       case 'lyrics':
         hear.lyrics(data)
         break
@@ -479,7 +501,7 @@ typeReady().then(() => {
   })
   window.aloud.say('ready')
   // macOS may be asking about Music just now, and the helper says nothing until it has an answer.
-  idleTimer = window.setTimeout(() => idle('Waiting for Apple Music'), 2500)
+  idleTimer = window.setTimeout(() => idle(windows ? 'Looking for music' : 'Waiting for Apple Music'), 2500)
   requestAnimationFrame(renderer.frame)
 })
 // Diagnostic state exposed to npm run drive.

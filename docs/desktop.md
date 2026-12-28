@@ -30,17 +30,19 @@ The window uses sandboxing, context isolation, background throttling and no spel
 
 ## The messages
 
-[The renderer](../src/page/app.ts) waits for initial type and a working Lyrics stage, attaches its listener and sends `ready`. Main only sends to a ready, live window. It resets the meter request, sends `hello`, resends a current song and reprocesses the latest player state. This makes reload recovery possible. If the helper stays silent at startup, a 2.5 s timer displays “Waiting for Apple Music”.
+[The renderer](../src/page/app.ts) waits for initial type and a working Lyrics stage, attaches its listener and sends `ready`. Main only sends to a ready, live window. It resets the meter request, sends `hello`, resends a current song and reprocesses the latest player state. This makes reload recovery possible. If the helper stays silent at startup, a 2.5 s timer displays “Waiting for Apple Music” on a Mac and “Looking for music” on Windows.
 
 | Direction | Message | Effect |
 | --- | --- | --- |
 | To main | `ready`, `chrome`, `full`, `min`, `close`, `access` | Start the handshake, manage window controls or open the Mac Automation pane. |
 | To main | `do` | Allow toggle, next, back and open, or a bounded seek with key, target and request ID. |
 | To main | `look`, `visual`, `wild`, `romaji`, `nudge`, `sync`, `lighting` | Save preferences. A reading change can also produce new lyrics. |
+| To main | `player`, `auto` | Turn to the player with this ID, which has to be open. Go to a music app when it starts, or stay. |
 | To main | `lyricFile`, `palette`, `meter` | Import or undo for the active key, relay three background colours and motion preference, request Windows levels. |
 | To page | `hello`, `full`, `note` | Restore preferences and platform flags, mirror full screen, show transient feedback. |
 | To page | `song`, `lyrics`, `art` | Establish a recording, refresh the song payload, or update just its image URL. |
-| To page | `state`, `level`, `seekFailed` | Reconcile the clock, update the level envelopes, or roll back the latest matching seek. |
+| To page | `state`, `level`, `seekFailed` | Reconcile the clock, update the level envelopes, or roll back the latest matching seek. A Windows state also names the player and says what it allows. |
+| To page | `players` | Everything that is open on Windows, with icons, and the one to stay with. |
 
 The [native protocol](../players/README.md) on stdin and stdout is separate. A `do` message carries a renderer song key. The helper's seek command instead carries track name and duration. The helper has its own view of the current player.
 
@@ -54,6 +56,7 @@ The [native protocol](../players/README.md) on stdin and stdout is separate. A `
 | `wild` | 10 | Integer 0–20, divided by 20 for the drawing code. |
 | `romaji` | `off` | Also `both` or `only`. The menu label depends on language. |
 | `shift`, `nudge` | 0, empty object | Windows playback correction, which the page calls `sync`, and a dictionary of per-recording lyric corrections. Zero removes a recording entry. |
+| `stay`, `last` | null, empty string | The player to stay with on Windows while auto-switch is off, and the last one a song came from. |
 | `lighting` | false | Optional SignalRGB sender. The sync row is hidden on Mac. The lighting row has no equivalent platform gate in the panel. |
 | `bounds`, `full`, `shortcut` | null, false, Ctrl+Alt+L | Window geometry, full-screen preference and system shortcut. |
 
@@ -111,7 +114,7 @@ The timing sliders use tenths, with limits of ±3 s for Windows and ±9.9 s for 
 
 [The dial](../src/page/dial.ts) converts horizontal position to a fraction in [0,1]. Hover previews a time and cue. Pointer capture switches the **whole stage** to a settled preview. Shift uses relative movement at the smaller of the ordinary speed and 0.1 s per pixel. Keeping an offset when Shift changes avoids snapping the hand back to the pointer. A 10 px fine drag on a 360 px strip for a 600 s recording advances one second.
 
-A press on the strip seeks at once, as Apple Music’s own slider does. Release seeks again only if the pointer moved to another place. Taking hold of the hand itself, or pressing with Shift, waits for the release. Escape, pointer cancellation, loss of capture, blur or a song refresh can cancel what is still to come. The last reachable target is half a second before the end, bounded below by zero. Windows rounds to whole seconds and floors that upper bound. A 100 s recording therefore previews 99 s at its right edge on Windows and 99.5 on Mac.
+A press on the strip seeks at once, as Apple Music’s own slider does. Release seeks again only if the pointer moved to another place. Taking hold of the hand itself, or pressing with Shift, waits for the release. Escape, pointer cancellation, loss of capture, blur or a song refresh can cancel what is still to come. The last reachable target is half a second before the end, bounded below by zero. Apple Music on Windows is limited to whole seconds, so there the dial rounds and floors that upper bound. A 100 s recording therefore previews 99 s at its right edge there and 99.5 everywhere else.
 
 The renderer jumps locally with 400 ms grace on Mac and 3.5 s on Windows, where the clock also stands still for the 160 ms before the new sound, returns to follow mode and sends an increasing ID. Main validates key and target. A Windows refusal or timeout restores the most recent report only if key and request ID still match. A success also aligns the independent lighting clock. [The native chapter](players.md) covers why a Windows slider write needs verification.
 
@@ -153,6 +156,12 @@ The cover radius scales at 3.6% of its width, clamped to 9–24 px in the wide l
 - Mouse entry changes the explanation immediately and auditions after 130 ms. Leaving the grid schedules restoration after 160 ms. A click cancels the pending preview and saves the selection. Arrow keys move one or five slots and skip unusable entries. A chosen tile is the grid's Tab stop.
 - The current description and energy note are polite live regions. The source line distinguishes a local file, Apple, LRCLIB, plain text, instrumental, retry or miss. Import and Undo share one button. Panel closure releases focus from the dots so Space can resume playback.
 - [Controls](../src/page/controls.ts) wake on pointer movement, press, wheel, focus and relevant keys. A 2.5 s timer keeps them up while the panel is open, a control is held or a button, timeline or keyboard focus needs them. The main playback group stays visible in ordinary windowed Lyrics. Feedback lasts 1.1 s outside the panel. Play and pause swap inline SVG paths, and the previous icon mirrors the next icon.
+
+### Which player it is
+
+On Windows the line under the title ends with the name of the player. [players.ts](../src/page/players.ts) opens a popover above the title with one row per player, a radio group like the looks. White is the player that is on. Under the rows is the auto-switch. The list follows the title when a song without words moves it to the middle. In a wide window a long artist sends the player's name to a line of its own. Beside the keys in the smallest window only its arrow is left. In an empty window the same list opens from a button under the invitation.
+
+A state says what its player allows. A key it has no use for is hidden after half a second, because some players take these away for a moment between two songs. A player that can't be moved leaves the dial as a display.
 
 ### The timeline is a ruler
 
