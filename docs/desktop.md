@@ -46,14 +46,14 @@ The [native protocol](../players/README.md) on stdin and stdout is separate. A `
 
 ### Settings across versions
 
-[Settings migration](../src/main/settings.ts) maps the old kinetic switch to Auto or Lyrics, drops obsolete prism and preset fields, and maps the old boolean reading setting to Below or Off. It validates the two look slots, energy and reading mode using the current registry and mode list. Other settings are merged over defaults. This is partial migration, so a malformed but parseable file can still cause trouble. Writes are debounced 300 ms, go to a sibling `.part` file and then rename. Write errors are suppressed. A preference changing in memory gives no guarantee it survived to disk.
+[Settings migration](../src/main/settings.ts) maps the old kinetic switch to Auto or Lyrics, drops obsolete prism and preset fields, and maps the old boolean reading setting to Below or Off. It turns an old `sync` into `shift`, one second later, because the Windows helper now makes up for that second itself. An untouched zero stays zero. It validates the two look slots, energy and reading mode using the current registry and mode list. Other settings are merged over defaults. This is partial migration, so a malformed but parseable file can still cause trouble. Writes are debounced 300 ms, go to a sibling `.part` file and then rename. Write errors are suppressed. A preference changing in memory gives no guarantee it survived to disk.
 
 | Field | Initial value | Scope |
 | --- | --- | --- |
 | `look`, `visual` | `auto`, `auto` | Global choices for recordings with words and without. The latter excludes the eight timed-word looks. |
 | `wild` | 10 | Integer 0–20, divided by 20 for the drawing code. |
 | `romaji` | `off` | Also `both` or `only`. The menu label depends on language. |
-| `sync`, `nudge` | 0, empty object | Windows playback correction and a dictionary of per-recording lyric corrections. Zero removes a recording entry. |
+| `shift`, `nudge` | 0, empty object | Windows playback correction, which the page calls `sync`, and a dictionary of per-recording lyric corrections. Zero removes a recording entry. |
 | `lighting` | false | Optional SignalRGB sender. The sync row is hidden on Mac. The lighting row has no equivalent platform gate in the panel. |
 | `bounds`, `full`, `shortcut` | null, false, Ctrl+Alt+L | Window geometry, full-screen preference and system shortcut. |
 
@@ -103,7 +103,7 @@ source time    = drag preview if present, otherwise dial time
 draw time      = max(0, source time - (timed lyrics ? N : 0))
 ```
 
-With C = 48.0, S = −1.0 and N = +0.2, the dial says 49.0 and the stage draws 48.8. A cue at 48.8 belongs at 49.0 on the dial. Clicking the cue adds N before seeking. The request to Music is 49.0, and the optimistic internal clock starts at 48.0. When paused, the running offset disappears. A custom film follows its own path, `max(0, clock.time() - nudge)`, bypassing the usual playhead and drag preview.
+With C = 49.3, S = +0.3 and N = +0.2, the dial says 49.0 and the stage draws 48.8. A cue at 48.8 belongs at 49.0 on the dial. Clicking the cue adds N before seeking. The request to Music is 49.0, and the optimistic internal clock starts at 49.3. When paused, the running offset disappears. A custom film follows its own path, `max(0, clock.time() - nudge)`, bypassing the usual playhead and drag preview.
 
 The timing sliders use tenths, with limits of ±3 s for Windows and ±9.9 s for one recording. Both rows become inert without timed lyrics. A stored global correction can still affect the running dial.
 
@@ -111,9 +111,9 @@ The timing sliders use tenths, with limits of ±3 s for Windows and ±9.9 s for 
 
 [The dial](../src/page/dial.ts) converts horizontal position to a fraction in [0,1]. Hover previews a time and cue. Pointer capture switches the **whole stage** to a settled preview. Shift uses relative movement at the smaller of the ordinary speed and 0.1 s per pixel. Keeping an offset when Shift changes avoids snapping the hand back to the pointer. A 10 px fine drag on a 360 px strip for a 600 s recording advances one second.
 
-Release sends a seek. Escape, pointer cancellation, loss of capture, blur or a song refresh can cancel. The last reachable target is half a second before the end, bounded below by zero. Windows rounds to whole seconds and floors that upper bound. A 100 s recording therefore previews 99 s at its right edge on Windows and 99.5 on Mac.
+A press on the strip seeks at once, as Apple Music’s own slider does. Release seeks again only if the pointer moved to another place. Taking hold of the hand itself, or pressing with Shift, waits for the release. Escape, pointer cancellation, loss of capture, blur or a song refresh can cancel what is still to come. The last reachable target is half a second before the end, bounded below by zero. Windows rounds to whole seconds and floors that upper bound. A 100 s recording therefore previews 99 s at its right edge on Windows and 99.5 on Mac.
 
-The renderer jumps locally with 400 ms grace on Mac and 3.5 s on Windows, returns to follow mode and sends an increasing ID. Main validates key and target. A Windows refusal or timeout restores the most recent report only if key and request ID still match. A success also aligns the independent lighting clock. [The native chapter](players.md) covers why a Windows slider write needs verification.
+The renderer jumps locally with 400 ms grace on Mac and 3.5 s on Windows, where the clock also stands still for the 160 ms before the new sound, returns to follow mode and sends an increasing ID. Main validates key and target. A Windows refusal or timeout restores the most recent report only if key and request ID still match. A success also aligns the independent lighting clock. [The native chapter](players.md) covers why a Windows slider write needs verification.
 
 ## Deciding what to draw
 
@@ -182,7 +182,7 @@ The stage updates its accessible name from the cue and active voices. It does no
 
 The main Lyrics canvas keeps display resolution. Other looks get a pixel budget of 2560 × 1440. Multiply each dimension and the device ratio by `min(1, sqrt(3686400 / pixelArea))` and then by the current look's effort factor. A 3840 × 2160 backing image starts at 2560 × 1440. One reduction to .8 gives 2048 × 1152, or 64% as many pixels.
 
-The loop skips fast repeat paints under 11 ms for moving looks outside scrub. This heuristic can produce different paint rates on different displays. A running cadence estimate rises slowly and falls quickly. Gaps beyond 300 ms are ignored. If over 30% of 150 samples exceed `1.7 × pace + 3 ms`, the currently showing look's factor is multiplied by .8 while it exceeds .5. The counters span switches, though the factor is stored per look. It can reach .4096 and has no automatic upward recovery during that session. This measures callback spacing. GPU work can finish later.
+The loop skips fast repeat paints under 11 ms for moving looks outside scrub. This heuristic can produce different paint rates on different displays. [The effort rule](../src/page/effort.ts) measures the time between frames that were really drawn. Gaps beyond 300 ms are ignored. If over 30% of 150 frames of one look took longer than 24 ms, which is under about 42 a second, that look's factor is multiplied by .8, at most four times, down to .4096. After two steps it checks whether that helped. If the mean frame time is still above 85% of what it was at full size, the size was never the problem, so the look goes back to full size and stays there. A new song takes every reduced look one step up, and a new window size clears everything. This measures callback spacing. GPU work can finish later.
 
 In Auto, main drawing requests the next module within four seconds of its cue, then paints it offscreen once within 2.5 seconds if ready. Context restoration rebuilds Lyrics resources. A lost individual canvas is dropped and can be reopened. A failed module or draw is marked unavailable until the next song. **Desktop startup requires WebGL 2** because it opens Lyrics first. The [website](site.md) can run a subset without it.
 

@@ -22,6 +22,7 @@ One JSON object occupies each line of the [player protocol](../players/README.md
 | --- | --- | --- |
 | Helper → main | `{"type":"state","state":"playing","name":"Example","artist":"A","album":"B","dur":180,"pos":12.4,"at":1766650000123}` | Position and duration are seconds. `at` is the Unix millisecond instant at which the position applies. |
 | Helper → main | `art` with `name`, `artist`, `data` | Base64 image, asynchronous to the state stream. |
+| Windows → main | `"waiting":true` in a `state` | The song says it plays but can’t be heard yet. `pos` stands still until it can. |
 | Main → helper | `{"cmd":"toggle"}`, `next`, `back`, `open` | Playback commands and an explicit launch request. |
 | Main → helper | `{"cmd":"seek","at":49,"id":7,"name":"Example","dur":180}` | Here `at` means **seconds into the song**. The Mac reads the target, Windows also uses the identity checks. |
 | Windows → main | `{"type":"seek","id":7,"ok":true}` | Result of the matching request. |
@@ -30,7 +31,7 @@ One JSON object occupies each line of the [player protocol](../players/README.md
 
 A position without a timestamp would drift with the time spent reading metadata, scheduling threads and delivering messages. A playing report of 12.40 s that arrives 80 ms after measurement should already read about 12.48 s. A paused report should still read 12.40 s. [The page clock](../src/shared/clock.ts) handles that last leg.
 
-Both helpers normally check every 250 ms during playback, 500 ms on pause and one second otherwise. Notifications can wake them sooner. Playing states go out on each check. Other states are sent on a change to state, title, artist or position, plus a heartbeat after five seconds. Album and duration alone do not force a paused update. Closing stdin ends either helper.
+Both helpers normally check every 250 ms during playback, 500 ms on pause and one second otherwise. Windows checks every 15 ms while it listens for a start. Notifications can wake them sooner. Playing states go out on each check. Other states are sent on a change to state, title, artist or position, plus a heartbeat after five seconds. Album and duration alone do not force a paused update. Closing stdin ends either helper.
 
 The bridge parses stdout with Node’s `readline`, ignores JSON syntax errors and dispatches by `type` on an `EventEmitter`. It trusts the helper’s schema. Stderr becomes `trouble`. A shared guard handles the child’s error and exit events once. Restarts begin at 500 ms, double to 15 s and reset after a run longer than 20 s. Before any child has produced parseable output, a failure also emits the synthetic state `broken`. The `spoke` flag survives restarts, so a later crash can leave the last state visible during recovery. Commands sent during downtime are dropped. [Main](../src/main/main.ts) reissues an active meter request on restart. Shutdown sets `over`, ends stdin and kills the child, suppressing retries.
 
@@ -80,20 +81,28 @@ Three exceptions matter in normal use.
 
 - **A new title with old numbers.** If the pair is still the previous song’s, or the write time predates the change by over 1.5 s, count from the change, allowing for the measured report lag. This keeps a new track from opening at the old track’s outro.
 - **A pause between integers.** Keep a compatible previous fraction or project the estimated start to the pause timestamp and clamp inside the reported second. Resume from that held value while Windows is still returning the pause report.
-- **The first zero and a confirmed seek.** The first zero in the traces was early relative to subsequent reports. The helper models the regular reports with `BEHIND = 1.0` s, and a seek’s audible settling time with `REST = 0.15` s. These measured constants keep the estimate consistent with later reports. The UI correction is a separate setting.
+- **A start and a confirmed seek.** The regular reports run 1.00 to 1.08 s behind the sound, measured over six songs. The helper subtracts that once, as `BEHIND = 1.0` s, so the position it sends is where the sound is. Reports written in the first `DEAF = 0.9` s after a start say nothing about it and are skipped. After a seek the new place is heard about `REST = 0.15` s later, if it is loaded.
 
-[Every song](../WINDOWS.md) defaults to zero. With a measured one-second lag, choosing one second earlier sets `sync = −1`. The page subtracts that value while playing, so a 48 s report is displayed at 49 s. A paused position is already the requested position. The separate **This song** offset adjusts timed words. The Rust estimate can use a rate from Windows, but the wire carries no rate and the page extrapolates at 1× between reports.
+### Listening for the start
+
+Apple Music names a new song before it can be heard, and a seek into a part that isn’t loaded is silent for 0.6 to 3.4 s. Whole seconds can’t tell when that silence ends. `Ear` in [`meter.rs`](../players/windows/src/meter.rs) reads the peak level Windows keeps for Apple Music, on its own thread and only while `Hand` is waiting for a sound. The main loop then checks every 15 ms. The song stands still until the level rises, and starts counting from that moment. Meanwhile the state says `playing` with `waiting: true`, and [the page clock](../src/shared/clock.ts) and the room lights hold still.
+
+A song that follows by itself is already playing when its name arrives, so it starts `LEAD = 0.07` s before that. A song that opens in real silence gives no sound to wait for. A report of one second or more, or a seek that has moved past its target second, ends the wait instead.
+
+[Every song](../WINDOWS.md) defaults to zero and is there for speakers and headphones that are late. Moving it 0.2 s later saves `shift = 0.2`. The page subtracts that value while playing, so a position of 49 s is displayed at 48.8 s. A paused position is already the requested position. Before the helper made up for the late reports, people set that second by hand under the name `sync`. [Settings migration](../src/main/settings.ts) keeps only what goes beyond it. The separate **This song** offset adjusts timed words. The Rust estimate can use a rate from Windows, but the wire carries no rate and the page extrapolates at 1× between reports.
 
 ## A seek from 41.9 to 49 seconds
 
 The comment in [`seek.rs`](../players/windows/src/seek.rs) records the reason for UI Automation. Apple Music reported `IsPlaybackPositionEnabled = false`, yet the standard call could report success without moving playback. The slider worked even with the window minimised.
+
+The same automation call would also give Apple Music the keyboard, which brings the taskbar over an Aloud in full screen. `SetAutoSetFocus(false)` in the worker prevents that.
 
 1. [The dial](../src/page/dial.ts) previews reachable whole seconds on Windows, capped at `floor(duration − 0.5)` for ordinary tracks. [The page](../src/page/app.ts) jumps immediately and issues a monotonically increasing request ID. Main checks the song key and target, then sends the title and duration with the request.
 2. Rust supersedes the previous request with a negative answer, increments its own turn counter and queues a job. The worker drains queued jobs to the newest one. An already running OS call can finish, but a stale result cannot confirm a newer turn.
 3. The worker checks for a playing or paused session, matching title, positive duration within 1.5 s of the request and a target inside the track. It rounds to a usable second. It prefetches and caches a UI Automation range pattern because finding the control can take a third of a second.
 4. It looks for exactly one enabled slider with automation ID `LCDScrubber` under the player processes’ own windows. Immediately before writing, it checks the song again, rejects a read-only range, requires a minimum of zero and checks the maximum against duration within 1.5 s. If the slider path fails, the standard playback-position call is tried only when the session advertises support.
 5. Every 50 ms for up to 1.5 s it reads back the slider or timeline. A reading must lie between target − 1.1 s and target + elapsed + 1.1 s. Four consecutive matches and over 250 ms elapsed are required, followed by another track check. A [recorded trace](../players/windows/src/hand.rs) shows why a single read is unsafe. The slider can show 49, then 41, then 49 again.
-6. While waiting, Rust suppresses normal state reads for up to six seconds. On success it uses the time of the write, sets `start = when + REST − target + BEHIND` and temporarily ignores stale timeline reports. For a playing seek to 49, the regular-report estimate initially bottoms out at 48. A paused seek holds 49.
+6. While waiting, Rust suppresses normal state reads for up to six seconds. On success it uses the time of the write, sets `start = when + REST − target` and ignores reports written before the sound was there. If nothing is heard, the song stands at 49 until it is. A paused seek holds 49, and listens again when it plays.
 
 Main’s timeout is **3.5 s**, earlier than the helper’s six-second limit. A failed matching request restores the page clock from the last state and shows a message. A late native success can still become visible via subsequent normal reports. An acknowledgement confirms the control’s observed position, with tolerance. It cannot establish the exact instant the speakers changed. Keeping the Apple Music window open is an operational dependency until a reliable media-session seek is available.
 
