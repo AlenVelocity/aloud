@@ -90,7 +90,7 @@ Words in brackets are a second singer, in lyrics and in titles. Aloud drops the 
 
 Aloud uses word times where available. If the source only marks a line or bunches words at the end, the line lights together. A measured end lets Aloud hold a syllable. With reduced motion on, every look shows the settled line and nothing travels.
 
-**Every song**, on Windows, moves the words of every song, for playback reports that lag. To the left is earlier. **This song** moves just the current recording. Windows seeks snap to the nearest available whole second.
+**Every song**, on Windows, moves the words of every song, for speakers or headphones that lag. To the right is later. **This song** moves just the current recording. Windows seeks snap to the nearest available whole second.
 
 Aloud shows cached lyrics immediately. It rechecks older timing formats and revisits timed entries after two weeks, keeping the cached copy if the new result loses word coverage or differs substantially in wording. Imported timings stay local and take priority.
 

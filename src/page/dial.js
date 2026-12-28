@@ -14,23 +14,28 @@ export function finePosition(previous, dx, width, duration) {
   return bounded(previous + dx * Math.min(1 / width, .1 / duration), 1)
 }
 
+// A press this close to the hand takes hold of it.
+export const holds = (at, hand, width) => Math.abs(at - hand) * width < 7
+// A click can slip this many pixels and still be a click.
+const SLIP = 3
+
 export function makeDial({ clock, info, seek, wake, cueAt }) {
   const track = document.getElementById('track'), canvas = document.getElementById('dial')
   const stamp = document.getElementById('stamp'), cue = document.getElementById('cue'), ctx = canvas.getContext('2d')
   const elapsed = document.getElementById('time'), remaining = document.getElementById('left')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  let pointer = null, lastX = 0, offset = 0, over = null, near = 0, lift = 0, last = -1, painted = -1
+  let pointer = null, downX = 0, lastX = 0, offset = 0, sent = null, over = null, near = 0, lift = 0, last = -1, painted = -1
   const position = e => {
     const rect = track.getBoundingClientRect()
     return bounded((e.clientX - rect.left) / rect.width, 1)
   }
+  const target = () => { const { song, windows } = info(); return seekTarget(over * song.dur, song.dur, windows) }
   function hover(value, fine = false) {
     over = value
     track.classList.toggle('over', over !== null)
     if (over == null || !info().song) return
     near = over
-    const { song, windows } = info()
-    const time = seekTarget(over * song.dur, song.dur, windows)
+    const { windows } = info(), time = target()
     const text = cueAt(time)
     if (cue.textContent !== text) cue.textContent = text
     stamp.textContent = clockText(time) + (fine && !windows ? '.' + Math.floor(time * 10) % 10 : '')
@@ -53,11 +58,15 @@ export function makeDial({ clock, info, seek, wake, cueAt }) {
   track.addEventListener('pointerdown', e => {
     if (!info().song || e.button !== 0 || pointer !== null) return
     pointer = e.pointerId
-    lastX = e.clientX
+    downX = lastX = e.clientX
     offset = 0
     track.classList.add('held')
     track.setPointerCapture(pointer)
     hover(position(e), e.shiftKey)
+    // It goes there on the press, as Apple Music's own slider does. Taking hold of the hand, or moving it finely, waits
+    // for the release.
+    sent = e.shiftKey || holds(over, clock.time() / info().song.dur, track.clientWidth) ? null : target()
+    if (sent !== null) seek(sent)
     wake()
   })
   track.addEventListener('pointermove', e => {
@@ -68,9 +77,9 @@ export function makeDial({ clock, info, seek, wake, cueAt }) {
   track.addEventListener('pointerup', e => {
     if (pointer !== e.pointerId) return
     drag(e)
-    const target = over * info().song.dur
+    const t = target(), moved = Math.abs(e.clientX - downX) > SLIP
     cancel()
-    seek(target)
+    if (sent === null || moved && t !== sent) seek(t)
     wake()
   })
   for (const event of ['pointercancel', 'lostpointercapture']) {
@@ -115,9 +124,7 @@ export function makeDial({ clock, info, seek, wake, cueAt }) {
     cancel,
     get held() { return pointer !== null },
     get preview() {
-      if (pointer === null) return null
-      const {song, windows} = info()
-      return seekTarget(over * song.dur, song.dur, windows)
+      return pointer === null ? null : target()
     },
     song(s) {
       cancel()

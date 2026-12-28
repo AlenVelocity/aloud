@@ -56,6 +56,39 @@ test('a cold Windows slider can report the exact target after a slow request', (
   assert.equal(c.time(),70)
 })
 
+test('it stands still while there is no sound, and goes on from there', () => {
+  const { c, go } = rig()
+  const hear = (pos, waiting) => c.hear({ state: 'playing', pos, at: 1000 + gone, waiting })
+  let gone = 0
+  const after = ms => { go(ms); gone += ms }
+  hear(25, false)
+  after(300)
+  c.jump(70, 3500, 160)
+  after(100)
+  assert.equal(c.time(), 70)
+  after(170)
+  hear(70, true)
+  for (let i = 0; i < 6; i++) { after(250); assert.equal(c.time(), 70); hear(70, true) }
+  after(200)
+  hear(70.05, false)
+  after(200)
+  assert.ok(Math.abs(c.time() - 70.25) < 1e-6, String(c.time()))
+})
+
+test('a seek starts to count when the sound is there', () => {
+  const { c, go, hear } = rig()
+  hear(25)
+  go(300)
+  c.jump(70, 3500, 160)
+  go(150)
+  assert.equal(c.time(), 70)
+  go(110)
+  assert.ok(Math.abs(c.time() - 70.1) < 1e-6)
+  hear(70.1)
+  go(100)
+  assert.ok(Math.abs(c.time() - 70.2) < 1e-6)
+})
+
 test('song time survives a computer that slept', t => {
   // On a Mac the page's clock stops during sleep, and the time of day doesn't.
   const real = Date.now, asleep = 3600e3

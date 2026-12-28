@@ -14,6 +14,7 @@ import { hash } from '/shared/text.js'
 import { inMode } from '/shared/reading.js'
 import { seekTarget } from './dial.js'
 import { makeControls } from './controls.js'
+import { makeEffort } from './effort.js'
 
 const $ = q => document.getElementById(q), canvas = $('stage'), body = document.body.classList
 const clock = makeClock(), ears = makeEars(), now = () => performance.now()
@@ -111,8 +112,8 @@ document.addEventListener('visibilitychange', () => tell())
 
 // ---- timing and seeking
 let seekId = 0, windows = false, sync = 0
-// Screen coordinates and seek requests are in audible song time. The
-// Windows offset belongs only to reports from the running player.
+// Screen coordinates and seek requests are in song time. The Windows offset
+// is for sound that reaches the ears late, so it only counts while it plays.
 const playerOffset = () => state === 'playing' ? sync : 0
 const playhead = { time: () => Math.max(0, clock.time() - playerOffset()) }
 const follow = () => { stage.follow(); wakeUp() }
@@ -136,7 +137,9 @@ function setNudge(by) {
 function seek(t) {
   if (!song || !Number.isFinite(t)) return
   t = seekTarget(t, song.dur, windows)
-  clock.jump(t + playerOffset(), windows ? 3500 : 400)
+  // On Windows the new sound was there 0.16 s after Aloud asked for it.
+  if (windows) clock.jump(t + playerOffset(), 3500, 160)
+  else clock.jump(t)
   follow()
   window.aloud.say('do', { cmd: 'seek', key: song.key, at: t, id: ++seekId })
 }
@@ -144,28 +147,18 @@ function seek(t) {
 // ---- where things go. the stage is told in its own pixels
 // A look gets every pixel up to 1440p. If this computer can't keep up with
 // one of them, that one is drawn a little smaller.
-const effort = new Map()
-let pace = 16.7, late = 0, seen = 0
+const effort = makeEffort()
 function sizeLooks() {
-  const fit = Math.min(1, Math.sqrt(2560 * 1440 / (canvas.width * canvas.height))) * (effort.get(showing) ?? 1)
+  const fit = Math.min(1, Math.sqrt(2560 * 1440 / (canvas.width * canvas.height))) * effort.size(showing)
   if (sizeLooks.fit === fit && sizeLooks.w === canvas.width && sizeLooks.h === canvas.height) return
   Object.assign(sizeLooks, { fit, w: canvas.width, h: canvas.height })
   looks.room(Math.round(canvas.width * fit), Math.round(canvas.height * fit), size.r * fit)
-}
-function judge(gap) {
-  if (gap > 300) return
-  pace = Math.min(pace * 1.002, Math.max(4, gap))
-  seen++
-  if (gap > pace * 1.7 + 3) late++
-  if (seen < 150) return
-  const now = effort.get(showing) ?? 1
-  if (late > seen * .3 && now > .5) effort.set(showing, now * .8)
-  seen = late = 0
 }
 function size() {
   const w = innerWidth, h = innerHeight, r = devicePixelRatio || 1, W = Math.round(w * r), H = Math.round(h * r)
   if (canvas.width === W && canvas.height === H && size.r === r) return
   size.r = r
+  effort.forget()
   canvas.width = W
   canvas.height = H
   const short = h < 440, small = w < 840 || w / h < 1.15 || h < 500
@@ -328,6 +321,7 @@ const hear = {
     if (!same) {
       clock.reset()
       ears.reset()
+      effort.song()
       endFilm()
       trying = null
       looks.forgive()
@@ -346,7 +340,7 @@ const hear = {
     if (state !== s.state) { state = s.state; ui.state(state); tell() }
     if (s.key && song?.key === s.key) {
       if (state === 'paused' && Math.abs(clock.time() - s.pos) > .04) wakeUp()
-      clock.hear({ state: s.state, pos: s.pos, at: onThisClock(s.at) })
+      clock.hear({ state: s.state, pos: s.pos, at: onThisClock(s.at), waiting: s.waiting })
     }
     if (!s.key && song) {
       song = score = record = null
@@ -415,7 +409,7 @@ function frame(n) {
     if (looks.draw(id, t, ink, options)) show(id)
     // Still opening. What was up stays up until it has something to show.
     else if (showing !== 'lyrics') looks.draw(showing, t, ink, options)
-    if (moving) judge(real)
+    if (moving) effort.judge(showing, gap)
     if (moving && trying == null && lookOf(chosen()).id === 'auto' && singable()) getReady(t, options)
   }
   if (id === 'lyrics' || showing === 'lyrics') {

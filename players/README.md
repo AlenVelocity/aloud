@@ -8,6 +8,7 @@ The only part that knows which computer it is on. A player is a small program th
 
 - `state` is `playing`, `paused`, `stopped` (the app is open with nothing chosen), `closed`, or `denied` (the computer won't let us look).
 - `pos` is where the song was, in seconds, at the moment `at` (milliseconds since 1970, this computer's clock). Aloud counts forward from there.
+- `waiting`, on Windows, is `true` while a song says it plays but can’t be heard yet, because it is still loading. `pos` stands still until it is.
 - Sent whenever something changes, and a few times a second while a song plays.
 
 `{"type":"art","name":"","artist":"","data":"base64 of the cover, any image format"}` once per song, if there is one.

@@ -26,13 +26,14 @@ const apple = makeApple(process.env.ALOUD_APPLE)
 // look is for songs with words, visual for songs without. wild runs from 0 to 20.
 // romaji is off, both (under the original) or only (in its place).
 // shortcut shows and hides Aloud from anywhere. Empty turns it off.
-let settings = { sync: 0, look: 'auto', visual: 'auto', wild: 10, lighting: false, romaji: 'off', nudge: {}, bounds: null, full: false, shortcut: 'Ctrl+Alt+L' }
+let settings = { shift: 0, look: 'auto', visual: 'auto', wild: 10, lighting: false, romaji: 'off', nudge: {}, bounds: null, full: false, shortcut: 'Ctrl+Alt+L' }
 try { settings = migrate({ ...settings, ...JSON.parse(fs.readFileSync(keep, 'utf8')) }) } catch {}
 let saving = 0; const save = () => { clearTimeout(saving); saving = setTimeout(saveNow, 300) }
 const saveNow = () => { clearTimeout(saving); try { fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(keep + '.part', JSON.stringify(settings)); fs.renameSync(keep + '.part', keep) } catch {} }
 
 let win = null, player = null, song = null, seat = 0, job = null, last = null, blocker = -1, quitting = false, ready = false, meter = false
-const sync = () => mac ? 0 : settings.sync
+// moves the words of every song, for sound that reaches the ears late
+const sync = () => mac ? 0 : settings.shift
 const lighting = makeLighting(() => ({ song, nudge: sync() + (settings.nudge[song?.key] || 0) }))
 const tell = (type, data) => { if (ready && win && !win.isDestroyed()) win.webContents.send('aloud', type, data) }
 
@@ -104,7 +105,7 @@ function onState(s) {
   if (!has) { if (s.state === 'closed' || s.state === 'stopped' || s.state === 'denied') { if (song) { song = null; seat++; job?.abort() } } }
   else if (!sameSong(s, song)) take({ name: s.name, artist: s.artist || '', album: s.album || '', dur: s.dur })
   lighting.hear(s, has && song ? song.key : null)
-  tell('state', { state: s.state, pos: s.pos ?? 0, at: s.at ?? Date.now(), key: has && song ? song.key : null }); awake()
+  tell('state', { state: s.state, pos: s.pos ?? 0, at: s.at ?? Date.now(), waiting: !!s.waiting, key: has && song ? song.key : null }); awake()
 }
 function take(next) {
   song = { ...next, key: songKey(next) }; const mine = ++seat, me = song; job?.abort(); job = new AbortController(); const { signal } = job
@@ -116,7 +117,7 @@ function take(next) {
     me.film = film(me); tell('song', wire(me, !!had))
     // The first position can arrive before the cache read finishes. Repeat
     // it with the song so the renderer needn't wait for a second report.
-    if (sameSong(last, me)) tell('state', { state:last.state, pos:last.pos ?? 0, at:last.at ?? Date.now(), key:me.key })
+    if (sameSong(last, me)) tell('state', { state:last.state, pos:last.pos ?? 0, at:last.at ?? Date.now(), waiting:!!last.waiting, key:me.key })
     if (had) await finish(had)
     if (!here() || had?.local || had?.source === 'apple') return
     const found = await official()
@@ -251,7 +252,7 @@ ipcMain.on('aloud', async (e, type, v) => {
   if (type === 'ready') { ready = true; listen(false); tell('hello', { mac, sync:sync(), look: settings.look, visual: settings.visual, wild: settings.wild, lighting: !!settings.lighting, romaji: settings.romaji, full: win.isFullScreen(), quiet }); if (song) tell('song', wire(song)); if (last) onState(last) }
   else if (type === 'do') control(v)
   else if (type === 'nudge' && song && v.key === song.key) { if (v.by) settings.nudge[v.key] = v.by; else delete settings.nudge[v.key]; save() }
-  else if (type === 'sync' && !mac && Number.isFinite(v) && Math.abs(v) <= 3) { settings.sync = v; save() }
+  else if (type === 'sync' && !mac && Number.isFinite(v) && Math.abs(v) <= 3) { settings.shift = v; save() }
   else if (type === 'meter' && !mac) listen(!!v)
   else if (['look', 'visual', 'wild'].includes(type) && valid[type](v)) { settings[type] = v; save() }
   else if (type === 'lighting') { settings.lighting = !!v; lighting.enable(settings.lighting); save() }

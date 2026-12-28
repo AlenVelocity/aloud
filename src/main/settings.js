@@ -11,6 +11,11 @@ export const valid = {
 }
 
 export function migrate(s) {
+  // Every song used to need moving 1.0 s earlier on Windows. The player does that now, so only what goes beyond it is kept.
+  if ('sync' in s) {
+    const { sync, ...others } = s
+    s = { ...others, shift: sync ? Math.max(-3, Math.min(3, Math.round(sync * 10 + 10) / 10)) : 0 }
+  }
   // Kinetic lyrics used to be a switch, with Prism as a second one under it.
   if ('kinetic' in s) s.look = s.kinetic ? 'auto' : 'lyrics'
   const { kinetic, prism, preset, ...rest } = s

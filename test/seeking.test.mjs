@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clockText, finePosition, seekTarget } from '../src/page/dial.js'
+import { clockText, finePosition, holds, seekTarget } from '../src/page/dial.js'
 import { script, current, heads } from '../src/stage/focus/lines.js'
 
 test('the dial can move in tenths on long songs and stops at the ends', () => {
@@ -44,4 +44,9 @@ test('Windows previews match the nearest reachable position without skipping pas
   assert.equal(seekTarget(100, 100, true), 99)
   assert.equal(seekTarget(-5, 100, true), 0)
   assert.equal(seekTarget(49.9, 100, false), 49.9)
+})
+
+test('a press on the hand takes hold of it, and a press anywhere else goes there', () => {
+  assert.equal(holds(.5, .51, 400), true)
+  assert.equal(holds(.5, .53, 400), false)
 })

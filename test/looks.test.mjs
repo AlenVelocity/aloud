@@ -117,9 +117,14 @@ test('a quiet recording moves the picture as much as a loud one, and silence let
 
 test('settings from the last version carry over', () => {
   const old = { kinetic: true, prism: true, preset: 2, sync: -1, nudge: { a: .3 }, romaji: true }
-  assert.deepEqual(migrate({ ...old, look: 'auto', visual: 'auto', wild: 10 }), { sync: -1, nudge: { a: .3 }, romaji: 'both', look: 'auto', visual: 'auto', wild: 10 })
+  assert.deepEqual(migrate({ ...old, look: 'auto', visual: 'auto', wild: 10 }), { shift: 0, nudge: { a: .3 }, romaji: 'both', look: 'auto', visual: 'auto', wild: 10 })
   assert.equal(migrate({ ...old, kinetic: false }).look, 'lyrics')
   assert.deepEqual(migrate({ look: 'gone', visual: 'prism', wild: 99 }), { look: 'auto', visual: 'auto', wild: 10, romaji: 'off' })
+  // The player now makes up for the second itself. Somebody who never moved the words gets them on time too.
+  assert.equal(migrate({ shift: 0, sync: 0 }).shift, 0)
+  assert.equal(migrate({ shift: 0, sync: -.8 }).shift, .2)
+  assert.equal(migrate({ shift: 0, sync: 3 }).shift, 3)
+  assert.deepEqual([migrate({ shift: .2 }).shift, 'sync' in migrate({ shift: 0, sync: -1 })], [.2, false])
   assert.equal(migrate({ romaji: false }).romaji, 'off')
   assert.equal(migrate({ romaji: 'only' }).romaji, 'only')
   assert.ok(valid.look('trails') && valid.visual('melt') && !valid.visual('trails') && !valid.wild(2.5) && valid.wild(20) && valid.romaji('both') && !valid.romaji(true))

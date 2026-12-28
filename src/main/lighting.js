@@ -25,7 +25,7 @@ export function lightingFrame(record, palette, t, reduced) {
 
 export function makeLighting(source, send = fetch) {
   const clock = makeClock()
-  let key, lyrics, record, timer, nextTry = 0, busy = false, live = false
+  let key, lyrics, record, timer, nextTry = 0, busy = false, live = false, waiting = false
   async function post(event) {
     if (busy || performance.now() < nextTry) return
     busy = true
@@ -38,7 +38,7 @@ export function makeLighting(source, send = fetch) {
   }
   function tick() {
     const { song, nudge } = source()
-    if (!clock.on || !song || song.key !== key || !validPalette(song.palette)) {
+    if (!clock.on && !waiting || !song || song.key !== key || !validPalette(song.palette)) {
       if (live && !busy) { live = false; return post('idle') }
       return
     }
@@ -54,7 +54,8 @@ export function makeLighting(source, send = fetch) {
     jump(at) { clock.jump(at, 1500) },
     hear(state, id) {
       if (key !== id) { key = id; record = null; clock.reset() }
-      clock.hear({ state: state.state, pos: state.pos ?? 0, at: onThisClock(state.at ?? Date.now()) })
+      waiting = state.state === 'playing' && !!state.waiting
+      clock.hear({ state: state.state, pos: state.pos ?? 0, at: onThisClock(state.at ?? Date.now()), waiting })
     },
     enable(on) {
       clearInterval(timer)

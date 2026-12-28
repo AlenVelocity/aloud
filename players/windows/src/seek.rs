@@ -32,8 +32,9 @@ pub fn work(jobs: Receiver<Job>, tell: Sender<Woke>) {
 fn start() -> Result<IUIAutomation> {
     unsafe {
         let u: IUIAutomation = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
-        // an Apple Music that hangs must not hang this
-        if let Ok(u) = u.cast::<IUIAutomation2>() { let _ = u.SetConnectionTimeout(1500); let _ = u.SetTransactionTimeout(1500); }
+        // an Apple Music that hangs must not hang this. And setting the slider would also give Apple Music the keyboard, which
+        // brings the taskbar over an Aloud in full screen, unless it is told not to
+        if let Ok(u) = u.cast::<IUIAutomation2>() { let _ = u.SetConnectionTimeout(1500); let _ = u.SetTransactionTimeout(1500); let _ = u.SetAutoSetFocus(false); }
         Ok(u)
     }
 }
