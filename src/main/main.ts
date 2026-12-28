@@ -1,0 +1,275 @@
+import { isPageMessage } from './messages.js'
+import { transport } from './player/transport.js'
+const saveDelayMs = 300,
+  coverCleanupDelayMs = 20_000
+// Aloud: the window, the shortcuts, and the wire between the player, the lyrics and the page.
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, powerSaveBlocker, session, shell } from 'electron'
+import fs from 'node:fs'
+import path from 'node:path'
+import { declare, serve, ROOT } from './scheme.js'
+import { startPlayer } from './player/index.js'
+import { makeLighting } from './lighting.js'
+import { preferences } from './settings.js'
+import { createPlayback } from './playback.js'
+import { createWindow } from './window.js'
+import type { Tell } from '../shared/ipc.js'
+import type { PlayerState } from '../shared/player.js'
+const arg = (n: string) => process.argv.find((a) => a.startsWith(`--${n}`)),
+  mac = process.platform === 'darwin'
+// --quiet opens without taking the keyboard from anyone. --data=folder keeps a test away from the real settings.
+const quiet = !!arg('quiet')
+if (arg('data=')) app.setPath('userData', path.resolve(arg('data=')!.slice(7)))
+if (!app.requestSingleInstanceLock()) app.exit(0)
+declare()
+
+const home = app.getPath('userData'),
+  keep = path.join(home, 'settings.json')
+let settings = preferences(null)
+try {
+  settings = preferences(JSON.parse(fs.readFileSync(keep, 'utf8')))
+} catch {}
+let saving: NodeJS.Timeout | undefined
+const save = () => {
+  clearTimeout(saving)
+  saving = setTimeout(saveNow, saveDelayMs)
+}
+const saveNow = () => {
+  clearTimeout(saving)
+  try {
+    fs.mkdirSync(home, { recursive: true })
+    fs.writeFileSync(keep + '.part', JSON.stringify(settings))
+    fs.renameSync(keep + '.part', keep)
+  } catch {}
+}
+
+let win: BrowserWindow | null = null,
+  player: ReturnType<typeof startPlayer> | null = null,
+  blocker = -1,
+  quitting = false,
+  ready = false
+// Moves the words of every song, for sound that reaches the ears late.
+const sync = () => (mac ? 0 : settings.shift)
+const tell: Tell = (...message) => {
+  if (ready && win && !win.isDestroyed()) win.webContents.send('aloud', ...message)
+}
+const playback = createPlayback(home, settings, tell, () => win)
+const {
+  films,
+  covers,
+  artwork: { tidyCovers, onArt },
+} = playback
+const lighting = makeLighting(() => {
+  const { song } = playback
+  return { song, nudge: sync() + ((song && settings.nudge[song.key]) || 0) }
+})
+function onState(state: PlayerState) {
+  const accepted = playback.onState(state)
+  if (!accepted) return
+  const { key, report } = accepted
+  lighting.hear(report, key)
+  tell('state', {
+    state: report.state,
+    pos: report.pos ?? 0,
+    at: report.at ?? Date.now(),
+    waiting: !!report.waiting,
+    key,
+  })
+  awake()
+}
+function open(focus: boolean) {
+  if (win) {
+    if (win.isMinimized()) win.restore()
+    focus ? win.show() : win.showInactive()
+    if (!focus) win.moveTop()
+    return
+  }
+  const currentWindow = (win = createWindow(settings))
+  currentWindow.webContents.on('render-process-gone', () => {
+    ready = false
+    if (!quitting) win?.webContents.reload()
+  })
+  currentWindow.loadURL('aloud://app/page/index.html')
+  currentWindow.once('ready-to-show', () => {
+    focus && !quiet ? currentWindow.show() : currentWindow.showInactive()
+    if (settings.full && !quiet) currentWindow.setFullScreen(true)
+  })
+  const place = () => {
+    if (
+      win &&
+      !currentWindow.isFullScreen() &&
+      !currentWindow.isMinimized() &&
+      !currentWindow.isMaximized()
+    ) {
+      settings.bounds = currentWindow.getBounds()
+      save()
+    }
+  }
+  currentWindow.on('resize', place)
+  currentWindow.on('move', place)
+  const full = () => {
+    settings.full = currentWindow.isFullScreen()
+    save()
+    tell('full', settings.full)
+    awake()
+  }
+  currentWindow.on('enter-full-screen', full)
+  currentWindow.on('leave-full-screen', full)
+  // on a Mac closing puts it away and the shortcut brings it back. elsewhere closing ends it
+  currentWindow.on('close', (e) => {
+    if (mac && !quitting) {
+      e.preventDefault()
+      const w = currentWindow
+      if (w.isFullScreen()) {
+        w.once('leave-full-screen', () => w.hide())
+        w.setFullScreen(false)
+      } else w.hide()
+    }
+  })
+  currentWindow.on('closed', () => {
+    win = null
+    ready = false
+  })
+}
+const { control, listen, seekResult, reconnect } = transport({
+  mac,
+  playback,
+  tell,
+  lighting,
+  sync,
+  send: (command) => player?.send(command),
+})
+const toggle = () => {
+  if (win?.isVisible() && !win.isMinimized()) {
+    if (win.isFullScreen()) win.setFullScreen(false)
+    else win.hide()
+  } else open(false)
+}
+
+function awake() {
+  const on = playback.last?.state === 'playing' && win?.isFullScreen() && win.isVisible()
+  if (on && blocker < 0) blocker = powerSaveBlocker.start('prevent-display-sleep')
+  else if (!on && blocker >= 0) {
+    powerSaveBlocker.stop(blocker)
+    blocker = -1
+  }
+}
+
+ipcMain.on('aloud', async (e, ...args: unknown[]) => {
+  if (e.sender !== win?.webContents || !isPageMessage(args)) return
+  const [type, v] = args
+  const { song, last, wire, changeLyrics, addMissingReadings } = playback
+  if (type === 'ready') {
+    ready = true
+    listen(false)
+    tell('hello', {
+      mac,
+      sync: sync(),
+      look: settings.look,
+      visual: settings.visual,
+      wild: settings.wild,
+      lighting: !!settings.lighting,
+      romaji: settings.romaji,
+      full: win.isFullScreen(),
+      quiet,
+    })
+    if (song) tell('song', wire(song))
+    if (last) onState(last)
+  } else if (type === 'do') control(v)
+  else if (type === 'nudge' && song && v.key === song.key) {
+    if (v.by) settings.nudge[v.key] = v.by
+    else delete settings.nudge[v.key]
+    save()
+  } else if (type === 'sync' && !mac) {
+    settings.shift = v
+    save()
+  } else if (type === 'meter' && !mac) listen(!!v)
+  else if (type === 'look') {
+    settings.look = v
+    save()
+  } else if (type === 'visual') {
+    settings.visual = v
+    save()
+  } else if (type === 'wild') {
+    settings.wild = v
+    save()
+  } else if (type === 'lighting') {
+    settings.lighting = !!v
+    lighting.enable(settings.lighting)
+    save()
+  } else if (type === 'palette' && song && v?.key === song.key) {
+    song.palette = v.colors
+    song.reduced = !!v.reduced
+  } else if (type === 'lyricFile' && song && v?.key === song.key) await changeLyrics(song, !!v.reset)
+  else if (type === 'romaji') {
+    settings.romaji = v
+    save()
+    const me = song
+    if (me) {
+      await addMissingReadings(me)
+      if (me === playback.song) tell('lyrics', wire(me))
+    }
+  } else if (type === 'full') win.setFullScreen(!win.isFullScreen())
+  else if (type === 'chrome' && mac) win.setWindowButtonVisibility(!!v || win.isFullScreen())
+  else if (type === 'close') win.close()
+  else if (type === 'min') win.minimize()
+  else if (type === 'access')
+    shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Automation')
+})
+
+app.on('second-instance', () => open(true))
+app.on('activate', () => open(true))
+app.on('before-quit', () => {
+  quitting = true
+  lighting.enable(false)
+  player?.stop()
+  saveNow()
+})
+app.on('window-all-closed', () => {
+  if (!mac || quitting) app.quit()
+})
+app.on('will-quit', () => globalShortcut.unregisterAll())
+app.whenReady().then(() => {
+  lighting.enable(settings.lighting)
+  serve({ films, covers })
+  session.defaultSession.setPermissionRequestHandler((_, __, ok) => ok(false))
+  let { shortcut } = settings
+  try {
+    if (shortcut && !globalShortcut.register(shortcut, toggle))
+      console.error(shortcut, 'belongs to another app')
+  } catch (e) {
+    console.error('shortcut', String(e))
+    shortcut = ''
+  }
+  const view: Electron.MenuItemConstructorOptions = {
+    label: 'View',
+    submenu: [
+      {
+        label: 'Full screen',
+        accelerator: mac ? 'Ctrl+Cmd+F' : 'F11',
+        click: () => win?.setFullScreen(!win.isFullScreen()),
+      },
+      {
+        label: 'Show or hide',
+        ...(shortcut ? { accelerator: shortcut, registerAccelerator: false } : {}),
+        click: toggle,
+      },
+      ...(app.isPackaged ? [] : [{ role: 'reload' as const }, { role: 'toggleDevTools' as const }]),
+    ],
+  }
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(
+      mac
+        ? [{ role: 'appMenu' }, view, { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'close' }] }]
+        : [view],
+    ),
+  )
+  open(true)
+  setTimeout(tidyCovers, coverCleanupDelayMs)
+  player = startPlayer(ROOT)
+  player.on('state', onState)
+  player.on('began', reconnect)
+  player.on('seek', seekResult)
+  player.on('level', ({ value, low, mid, high }) => tell('level', { value, low, mid, high }))
+  player.on('art', onArt)
+  player.on('trouble', (t) => console.error('player:', t.trim()))
+})

@@ -90,7 +90,7 @@ Words in brackets are a second singer, in lyrics and in titles. Aloud drops the 
 
 Aloud uses word times where available. If the source only marks a line or bunches words at the end, the line lights together. A measured end lets Aloud hold a syllable. With reduced motion on, every look shows the settled line and nothing travels.
 
-**Every song**, on Windows, moves the words of every song, for playback reports that lag. To the left is earlier. **This song** moves just the current recording. Windows seeks snap to the nearest available whole second.
+**Every song**, on Windows, moves the words of every song, for speakers or headphones that lag. To the right is later. **This song** moves just the current recording. Windows seeks snap to the nearest available whole second.
 
 Aloud shows cached lyrics immediately. It rechecks older timing formats and revisits timed entries after two weeks, keeping the cached copy if the new result loses word coverage or differs substantially in wording. Imported timings stay local and take priority.
 
@@ -110,15 +110,17 @@ Lighting starts off. When enabled, Aloud sends colours and motion values to the 
 
 ## Work on it
 
-`npm install`, then `npm start`. `npm test` runs the tests. `npm run pack` makes the app in `dist/`. `npm run release` makes both apps, the two files to hand out and their checksums.
+[How Aloud works](docs/README.md) follows one line from the player to the screen, then goes through the timing, languages, every look, the website and the release tools.
+
+Use Node 24. Run `npm ci`, then `npm start`. `npm run build` compiles TypeScript into `.compiled/` and stages the assets. Start, test and package commands run it automatically. `npm run typecheck` checks the app, browser, tools, tests and lighting effect. `npm run watch` rebuilds during development. `npm test` runs the tests. `npm run pack` makes the app in `dist/`. `npm run release` makes both apps, the two files to hand out and their checksums.
 
 - `players/` reads the music app, with one program for Mac and one for Windows. [players/README.md](players/README.md)
 - `src/main/` finds lyrics, spells them out, keeps settings, owns the window.
-- `src/shared/` knows languages and times. The app and the page both use it.
+- `src/shared/` owns the clock, messages, languages and timing. The app and the page both use it.
 - `src/page/` keeps time and holds the controls.
-- `src/stage/` draws. [src/stage/README.md](src/stage/README.md) Each look is one file. [src/stage/looks/README.md](src/stage/looks/README.md)
+- `src/stage/` draws. [src/stage/README.md](src/stage/README.md) [src/stage/looks/README.md](src/stage/looks/README.md)
 - `site/` is [the page](https://aloud.alen.is). It runs the looks from `src/`. [site/README.md](site/README.md)
-- `tools/icon.mjs` makes the icons from `build/icon.svg`. `tools/pretend.mjs` stands in for the music app, so you can test without playing anything. `tools/drive.mjs` talks to a running Aloud.
+- `tools/icon.mts` makes the icons from `build/icon.svg`. `tools/pretend.mts` stands in for the music app, so you can test without playing anything. `tools/drive.mts` talks to a running Aloud.
 
 ## Where the words come from
 

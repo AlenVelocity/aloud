@@ -1,10 +1,11 @@
 // How loud Apple Music is, for drawing, and only while a visual is on screen. bands.rs gives its low, mid and high about 45 times
 // a second. Where that does not work, this reads the one level Windows keeps for Apple Music, about 30 times a second.
+// Ear reads that level too, for the moment a song starts or comes back after a seek.
 // No sound is recorded and no other program is looked at.
 use crate::bands::BandCapture;
-use crate::{is_apple_exe, pids, say};
+use crate::{is_apple_exe, now, pids, say};
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::{Relaxed, SeqCst}};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -16,6 +17,8 @@ use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, 
 const LOOK: Duration = Duration::from_secs(3);
 const DEAF: Duration = Duration::from_secs(2);
 const AGAIN: Duration = Duration::from_secs(30);
+/// Less than this is no sound at all. While a song loads it is 0, or 0.0000001, and some songs open very quietly.
+const SILENCE: f32 = 0.000001;
 
 #[derive(Clone, Copy)]
 enum Level { Bands([f32; 3]), Peak(f32) }
@@ -93,14 +96,51 @@ impl Bands {
 #[derive(Default)]
 struct Peak { meters: Vec<IAudioMeterInformation>, looked: Option<Instant> }
 impl Peak {
-    fn read(&mut self) -> f32 {
+    fn read(&mut self) -> f32 { self.read_for(LOOK) }
+    /// Finding the meters takes up to 0.2 s, so they are kept for a while.
+    fn read_for(&mut self, keep: Duration) -> f32 {
         // it can move to other speakers, or start playing after this did
-        let wait = if self.meters.is_empty() { Duration::from_millis(500) } else { LOOK };
+        let wait = if self.meters.is_empty() { Duration::from_millis(500) } else { keep };
         if self.looked.is_none_or(|l| l.elapsed() > wait) { self.meters = find().unwrap_or_default(); self.looked = Some(Instant::now()) }
         let mut level = 0.0f32;
         for m in &self.meters { match unsafe { m.GetPeakValue() } { Ok(v) => level = level.max(v), Err(_) => self.looked = None } }
         level
     }
+}
+
+/// Tells whether Apple Music can be heard right now. It has a thread of its own, because finding the meters is slow,
+/// and it only reads them while somebody wants to know.
+pub struct Ear { on: Arc<AtomicBool>, since: Arc<AtomicU64>, last: Arc<AtomicU64>, thread: std::thread::Thread }
+impl Ear {
+    pub fn open() -> Self {
+        let (on, since, last) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)));
+        let (wanted, began, loud) = (on.clone(), since.clone(), last.clone());
+        let thread = std::thread::spawn(move || {
+            unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
+            let mut peak = Peak::default();
+            loop {
+                // found while nobody listens, so they are there the moment somebody does
+                if !wanted.load(Relaxed) { peak.read_for(AGAIN); if !wanted.load(Relaxed) { std::thread::park() } }
+                // sound that is there from the first look on may be older than that, and counts from 0
+                let (mut quiet, mut before) = (Instant::now(), f64::INFINITY);
+                while wanted.load(Relaxed) {
+                    // the sound may have moved to other speakers. but not in the first second, when it is about to start
+                    let keep = if quiet.elapsed() < Duration::from_millis(1200) { Duration::MAX } else { LOOK };
+                    let sound = peak.read_for(keep) > SILENCE;
+                    let n = now();
+                    if sound {
+                        if before.is_infinite() { began.store(0, SeqCst) } else if n - before > 0.02 { began.store(n.to_bits(), SeqCst) }
+                        before = n; quiet = Instant::now(); loud.store(n.to_bits(), SeqCst);
+                    } else if before.is_infinite() { before = 0.0 }
+                    std::thread::sleep(Duration::from_millis(6));
+                }
+            }
+        }).thread().clone();
+        Ear { on, since, last, thread }
+    }
+    pub fn listen(&self, on: bool) { if self.on.swap(on, Relaxed) != on && on { self.thread.unpark() } }
+    /// Since when, or nothing if it is silent.
+    pub fn hears(&self) -> Option<f64> { (now() - f64::from_bits(self.last.load(SeqCst)) < 0.03).then(|| f64::from_bits(self.since.load(SeqCst))) }
 }
 
 fn find() -> Result<Vec<IAudioMeterInformation>> {

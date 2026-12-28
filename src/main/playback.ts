@@ -1,0 +1,274 @@
+import { object } from './lyrics/values.js'
+import { dialog, net, type BrowserWindow } from 'electron'
+import fs from 'node:fs'
+import path from 'node:path'
+import { makeStore, fetchLyrics, songKey, Offline } from './lyrics/index.js'
+import { makeApple, blend } from './lyrics/apple.js'
+import { readTTML } from './lyrics/ttml.js'
+import { spellOut, tongueOf } from './reading/index.js'
+import { scriptIn } from '../shared/script.js'
+import { joined } from '../shared/reading.js'
+import { createArtwork } from './artwork.js'
+import { sameSong, createPlaybackGeneration, type CurrentSong } from './recording.js'
+import type { Tell, Song } from '../shared/ipc.js'
+import type { PlayerState } from '../shared/player.js'
+import type { Lyrics, Recording } from '../shared/lyrics.js'
+import type { Preferences } from './settings.js'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const skipDelayMs = 350,
+  retryLimitMs = 60_000,
+  appleCheckDelaysMs = [2500, 5000, 12000, 30000]
+const readingOnlyWaitMs = 1500,
+  originalTextWaitMs = 60
+const maximumImportBytes = 2_000_000
+export function createPlayback(
+  home: string,
+  settings: Preferences,
+  tell: Tell,
+  window: () => BrowserWindow | null,
+) {
+  const films = path.join(home, 'films'),
+    covers = path.join(home, 'covers')
+  const store = makeStore(path.join(home, 'lyrics')),
+    imported = makeStore(path.join(home, 'imported'))
+  const apple = makeApple(process.env.ALOUD_APPLE)
+  const playback = createPlaybackGeneration()
+  let song: CurrentSong | null = null,
+    last: PlayerState | null = null
+  const artwork = createArtwork(covers, () => song, tell)
+  const incompleteReportGraceMs = 2500,
+    radioDurationSeconds = 600
+  let blank = 0
+  function onState(s: PlayerState) {
+    // between songs a player can say it is playing without knowing what yet. wait for it, but not for ever: radio never gives a length
+    if (s.state === 'playing' || s.state === 'paused') {
+      if (s.name && (s.dur ?? 0) > 0) blank = 0
+      else {
+        blank ||= Date.now()
+        if (Date.now() - blank < incompleteReportGraceMs) return
+        s = s.name ? { ...s, dur: radioDurationSeconds } : { state: 'stopped' }
+      }
+    }
+    last = s
+    const has = s.name && (s.dur ?? 0) > 0 && (s.state === 'playing' || s.state === 'paused')
+    if (!has) {
+      if (s.state === 'closed' || s.state === 'stopped' || s.state === 'denied') {
+        if (song) {
+          song = null
+          playback.cancel()
+        }
+      }
+    } else if (!sameSong(s, song))
+      take({ name: s.name!, artist: s.artist || '', album: s.album || '', dur: s.dur! })
+
+    const key = has && song ? song.key : null
+    return { report: s, key }
+  }
+  function take(next: Recording & { album: string }) {
+    song = { ...next, key: songKey(next) }
+    const me = song
+    const { signal, isCurrentPlayback } = playback.begin()
+    const began = Date.now()
+    // a kept song is there at once, with its cover. a new one waits a moment, so skipping through ten songs asks for one
+    imported
+      .read(me)
+      .then((local) => local || store.read(me))
+      .then(async (had) => {
+        if (!isCurrentPlayback()) return
+        artwork.hydrate(me)
+        me.film = film(me)
+        tell('song', wire(me, !!had))
+        // The first position can arrive before the cache read finishes. Repeat
+        // it with the song so the renderer needn't wait for a second report.
+        if (last && sameSong(last, me))
+          tell('state', {
+            state: last.state,
+            pos: last.pos ?? 0,
+            at: last.at ?? Date.now(),
+            waiting: !!last.waiting,
+            key: me.key,
+          })
+        if (had) await finish(had)
+        if (!isCurrentPlayback() || had?.local || had?.source === 'apple') return
+        const found = await official()
+        if (!isCurrentPlayback()) return
+        if (!found) later()
+        if (had) {
+          if (found) return
+          try {
+            const fresh = await store.refresh(me, had, signal)
+            if (fresh && isCurrentPlayback()) await settle(fresh)
+          } catch (e) {
+            if (isCurrentPlayback() && !(e instanceof Offline)) console.error('lyrics refresh', String(e))
+          }
+          return
+        }
+        // Apple often has a time for each line only. Somebody else may have timed the words.
+        if (found && me.lyrics?.sync === 'word') return
+        await delay(skipDelayMs)
+        if (!isCurrentPlayback()) return
+        for (let wait = 4000; isCurrentPlayback(); wait = Math.min(wait * 1.6, retryLimitMs)) {
+          try {
+            const got = await fetchLyrics(me, signal)
+            if (isCurrentPlayback()) await settle(got)
+            return
+          } catch (e) {
+            if (!isCurrentPlayback()) return
+            if (!(e instanceof Offline)) {
+              console.error('lyrics', e)
+              if (!me.lyrics) finish({ kind: 'none', lines: [] })
+              return
+            }
+            if (!me.lyrics) finish({ kind: 'none', lines: [], offline: true, online: net.isOnline() })
+            await delay(wait)
+          }
+        }
+      })
+      .catch((e) => console.error('lyrics', String(e)))
+    // Apple's own words win. Anything else can only lend them its word times.
+    const settle = async (got: Lyrics) => {
+      if (!isCurrentPlayback() || me.lyrics?.local) return
+      const best =
+        got.source !== 'apple' && me.lyrics?.kind === 'timed' && me.lyrics.source === 'apple'
+          ? blend(me.lyrics, got)
+          : got
+      if (best === me.lyrics) return
+      await store.write(me, best).catch((e) => console.error('lyrics', String(e)))
+      await finish(best)
+    }
+    const official = async () => {
+      const got = await apple.find(me, began).catch(() => null)
+      me.audio = apple.audio(me)
+      if (!got || !isCurrentPlayback() || me.lyrics?.local) return false
+      await settle(blend(got, me.lyrics))
+      return true
+    }
+    // Music asks for the words when the song starts, so they can land a little after it.
+    const later = async () => {
+      for (const w of appleCheckDelaysMs) {
+        await delay(w)
+        if (!isCurrentPlayback() || me.lyrics?.local || me.lyrics?.source === 'apple' || (await official()))
+          return
+      }
+    }
+    const finish = async (got: Lyrics) => {
+      if (!isCurrentPlayback() || me.lyrics?.local) return
+      me.lyrics = got
+      // Loading a dictionary for the first time shouldn't hold back the original,
+      // but a song that is only read in Latin letters may as well start in them.
+      const ready = addMissingReadings(me),
+        late = await Promise.race([
+          ready.then(() => false),
+          delay(settings.romaji === 'only' ? readingOnlyWaitMs : originalTextWaitMs, true),
+        ])
+      if (isCurrentPlayback() && me.lyrics === got) tell('lyrics', wire(me))
+      if (late && (await ready) && isCurrentPlayback() && me.lyrics === got) tell('lyrics', wire(me))
+    }
+    artwork.find(me, signal, isCurrentPlayback)
+  }
+  // Adds the reading of every line that hasn't got one. True if that changed anything.
+  async function addMissingReadings(s: CurrentSong) {
+    if (settings.romaji === 'off' || !s.lyrics) return false
+    const { lines } = s.lyrics,
+      todo = lines.filter(
+        (l) =>
+          !l.read &&
+          scriptIn(l.text) &&
+          (!l.romaji || ('words' in l && Array.isArray(l.words) && l.words.length)),
+      )
+    if (!todo.length) return false
+    try {
+      const said = await spellOut(todo, tongueOf(s.lyrics))
+      todo.forEach((l, i) => {
+        if (said[i]) {
+          l.read = said[i]
+          l.romaji ||= joined(said[i])
+        }
+      })
+      return said.some(Boolean)
+    } catch (e) {
+      console.error('reading', String(e))
+      return false
+    }
+  }
+
+  async function changeLyrics(me: CurrentSong, reset: boolean) {
+    try {
+      if (reset) {
+        await imported.remove(me)
+        if (me === song) take({ name: me.name, artist: me.artist, album: me.album, dur: me.dur })
+        return
+      }
+      const win = window()
+      if (!win) return
+      const result = await dialog.showOpenDialog(win, {
+        title: 'Lyrics for ' + me.name,
+        properties: ['openFile'],
+        filters: [{ name: 'Timed lyrics', extensions: ['ttml'] }],
+      })
+      if (result.canceled) return
+      if (song !== me) return tell('note', 'Song changed. No lyrics added.')
+      const file = result.filePaths[0]
+      if ((await fs.promises.stat(file)).size > maximumImportBytes)
+        return tell('note', 'Choose a TTML file under 2 MB')
+      const lyrics = readTTML(await fs.promises.readFile(file, 'utf8'), me.dur)
+      await imported.write(me, lyrics)
+      me.lyrics = lyrics
+      await addMissingReadings(me)
+      if (song === me) tell('lyrics', wire(me))
+    } catch {
+      if (song === me)
+        tell('note', reset ? 'Could not restore lyrics' : 'Could not use this TTML file for this song')
+    }
+  }
+
+  const wire = (s: CurrentSong, soon?: boolean): Song => ({
+    key: s.key,
+    name: s.name,
+    artist: s.artist,
+    album: s.album,
+    dur: s.dur,
+    art: s.art || null,
+    film: s.film || null,
+    nudge: settings.nudge[s.key] || 0,
+    romaji: settings.romaji,
+    lyrics: s.lyrics || null,
+    soon,
+  })
+  // a finished film for this song, if one was put in the films folder. see src/stage/README.md
+  function film(s: CurrentSong) {
+    try {
+      for (const d of fs.readdirSync(films)) {
+        const f: unknown = JSON.parse(fs.readFileSync(path.join(films, d, 'film.json'), 'utf8'))
+        if (
+          !object(f) ||
+          typeof f.name !== 'string' ||
+          typeof f.min !== 'number' ||
+          typeof f.max !== 'number' ||
+          (f.page !== undefined && typeof f.page !== 'string')
+        )
+          continue
+        if (new RegExp(f.name, 'i').test(s.name) && s.dur >= f.min && s.dur <= f.max)
+          return `aloud://app/films/${encodeURIComponent(d)}/${f.page || 'index.html'}`
+      }
+    } catch {}
+    return null
+  }
+
+  return {
+    get song() {
+      return song
+    },
+    get last() {
+      return last
+    },
+    artwork,
+    wire,
+    changeLyrics,
+    addMissingReadings,
+    onState,
+    films,
+    covers,
+  }
+}

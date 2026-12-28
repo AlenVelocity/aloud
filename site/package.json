@@ -8,9 +8,13 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "languages": "node tools/languages.mjs"
+    "languages": "npm --prefix .. run build && node ../.compiled/site/tools/languages.mjs",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "test": "node --test \"test/*.mts\""
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3",
     "vite": "^8.0.16"
   }
 }

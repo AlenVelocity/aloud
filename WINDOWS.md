@@ -8,11 +8,13 @@ You need 64-bit Windows and [Apple Music from the Microsoft Store](https://apps.
 
 ## If the words are late
 
-Apple Music on Windows reports its position in whole seconds, and Aloud works out the time in between. The reports can lag what you hear. If the words are always late, open the three-dot menu on a timed song and move **Every song** to the left. On one PC, 1.0 s earlier was right. Use **This song** for a single recording.
+Apple Music on Windows reports its position in whole seconds, about a second late. Aloud makes up for that, and listens for the moment a song starts, or comes back after a seek. Join in the middle of a song and the words can be up to half a second off for the first 40 seconds or so.
+
+If they are always off, by the same bit in every song, your speakers or headphones may be slow: Bluetooth often is. Open the three-dot menu on a timed song and move **Every song** to the right. Use **This song** for a single recording.
 
 ## Seeking
 
-Aloud moves the position slider in Apple Music’s own window, so keep that window open. Minimised is fine. The slider goes in whole seconds. Aloud checks that the song moved, and says so if it didn’t.
+Aloud moves the position slider in Apple Music’s own window, so keep that window open. Minimised is fine. The slider goes in whole seconds. If that part of the song hasn’t loaded, Apple Music is silent for a moment, and the words wait for it. Aloud checks that the song moved, and says so if it didn’t.
 
 ## If something is off
 

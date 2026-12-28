@@ -85,7 +85,7 @@ fn cover(s: &Session) -> Result<Vec<u8>> {
     Ok(b)
 }
 
-struct Player { hand: Hand, heard: Option<Session>, line: String, told: f64, art_for: String, art_last: Vec<u8>, art_since: f64, last: String,
+struct Player { hand: Hand, ear: meter::Ear, named: (String, f64, i64), length: i64, heard: Option<Session>, line: String, told: f64, art_for: String, art_last: Vec<u8>, art_since: f64, last: String,
     turn: u64, asked: Option<(Option<i64>, f64)>, seeker: Sender<seek::Job>, meter: Sender<bool>, playing: Arc<AtomicBool> }
 
 impl Player {
@@ -100,9 +100,17 @@ impl Player {
         let rate = i.PlaybackRate().and_then(|r| r.Value()).ok().filter(|r| *r > 0.0).unwrap_or(1.0);
         let (from, to) = (t.StartTime()?.Duration, t.EndTime()?.Duration);
         let n = now();
-        let pos = self.hand.at(&format!("{name}|{artist}"), t.Position()?.Duration - from, t.LastUpdatedTime()?.UniversalTime, state == "playing", rate, n);
-        let dur = (to - from) as f64 / SECOND;
-        Ok(json!({"type": "state", "state": state, "name": name, "artist": artist, "album": album, "dur": dur, "pos": pos.clamp(0.0, if dur > 0.0 { dur } else { 1e9 }), "at": n * 1000.0}))
+        let song = format!("{name}|{artist}");
+        if song != self.named.0 { self.named = (song.clone(), n, self.length) }
+        self.length = to - from;
+        // for a moment a new song can still have the length of the one before, and its words would be looked for with that
+        let dur = if self.length == self.named.2 && n - self.named.1 < 1.0 { 0.0 } else { self.length as f64 / SECOND };
+        let ear = &self.ear;
+        let pos = self.hand.at(&song, (t.Position()?.Duration - from, t.LastUpdatedTime()?.UniversalTime), state == "playing", rate, dur, n, || ear.hears());
+        // a seek while it is paused is only listened for when it plays again
+        let playing = state == "playing";
+        ear.listen(playing && self.hand.listening());
+        Ok(json!({"type": "state", "state": state, "name": name, "artist": artist, "album": album, "dur": dur, "pos": pos.clamp(0.0, if dur > 0.0 { dur } else { 1e9 }), "at": n * 1000.0, "waiting": playing && self.hand.waiting()}))
     }
 
     /// Looks once and says what it found. Gives back how long to wait before looking again.
@@ -114,11 +122,15 @@ impl Player {
         let v = match &s { Some(s) => match self.read(s) { Ok(v) => v, Err(_) => return Duration::from_millis(200) }, None => json!({"type": "state", "state": if is_open() { "stopped" } else { "closed" }}) };
         let state = v["state"].as_str().unwrap_or("").to_string();
         let song = format!("{}|{}", v["name"].as_str().unwrap_or(""), v["artist"].as_str().unwrap_or(""));
-        let line = format!("{state}{song}{}", if state == "playing" { String::new() } else { v["pos"].to_string() });
+        let still = v["waiting"] == true;
+        let line = format!("{state}{song}{}{still}", if state == "playing" { v["dur"].to_string() } else { v["pos"].to_string() });
         self.playing.store(state == "playing", Relaxed);
-        if state == "playing" || line != self.line || now() - self.told > 5.0 { say(v.clone()); self.line = line; self.told = now(); }
+        // while it listens it looks very often, and nothing changes
+        let listening = state == "playing" && self.hand.listening();
+        let often = if listening { 0.2 } else if state == "playing" { 0.0 } else { 5.0 };
+        if line != self.line || now() - self.told > often { say(v.clone()); self.line = line; self.told = now(); }
         if let (Some(s), true) = (&s, song != "|") { self.art(s, &v, song) }
-        Duration::from_millis(match state.as_str() { "playing" => 250, "paused" => 500, _ => 1000 })
+        Duration::from_millis(match state.as_str() { "playing" if listening => 15, "playing" => 250, "paused" => 500, _ => 1000 })
     }
 
     /// The cover often arrives after the name, and for a moment it is still the last song's.
@@ -145,6 +157,7 @@ impl Player {
         self.answer(false); // a newer one takes over
         self.turn += 1;
         self.asked = Some((v["id"].as_i64(), now()));
+        self.ear.listen(true);
         let job = v["at"].as_f64().filter(|a| a.is_finite()).zip(apple(m)).map(|(at, session)| seek::Job { turn: self.turn, at: at.max(0.0), name: v["name"].as_str().map(String::from), dur: v["dur"].as_f64(), session });
         if !job.is_some_and(|j| self.seeker.send(j).is_ok()) { self.answer(false) }
     }
@@ -205,7 +218,7 @@ fn main() -> Result<()> {
     let same = playing.clone();
     std::thread::spawn(move || seek::work(jobs, back));
     std::thread::spawn(move || meter::work(switch, same));
-    let mut p = Player { hand: Hand::default(), heard: None, line: String::new(), told: 0.0, art_for: String::new(), art_last: vec![], art_since: 0.0, last: String::new(), turn: 0, asked: None, seeker, meter, playing };
+    let mut p = Player { hand: Hand::default(), ear: meter::Ear::open(), named: Default::default(), length: 0, heard: None, line: String::new(), told: 0.0, art_for: String::new(), art_last: vec![], art_since: 0.0, last: String::new(), turn: 0, asked: None, seeker, meter, playing };
     loop {
         let wait = p.look(&m, &tx);
         match rx.recv_timeout(wait) {

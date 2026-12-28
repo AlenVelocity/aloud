@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "strict": true,
+    "skipLibCheck": true,
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": ".compiled",
+    "sourceMap": true,
+    "paths": {
+      "/stage/*": ["./src/stage/*"],
+      "/page/*": ["./src/page/*"],
+      "/shared/*": ["./src/shared/*"],
+      "/lib/budoux/*": ["./node_modules/budoux/module/*"]
+    }
+  },
+  "include": ["src/**/*", "tools/**/*", "test/**/*", "site/tools/**/*.mts"],
+  "exclude": ["src/signalrgb"]
+}

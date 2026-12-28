@@ -1,27 +1,42 @@
 {
   "name": "aloud",
   "productName": "Aloud",
-  "version": "0.1.2",
+  "version": "0.2.0-dev",
   "private": true,
   "description": "Shows the words of whatever Apple Music is playing.",
   "homepage": "https://github.com/AlenVelocity/aloud",
-  "repository": { "type": "git", "url": "git+https://github.com/AlenVelocity/aloud.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlenVelocity/aloud.git"
+  },
   "type": "module",
-  "main": "src/main/main.js",
+  "main": ".compiled/src/main/main.js",
   "scripts": {
-    "start": "electron .",
-    "pack": "node tools/pack.mjs",
-    "pack:windows": "node tools/pack.mjs win32 x64",
-    "pack:mac": "node tools/pack.mjs darwin arm64",
-    "release": "node tools/pack.mjs darwin arm64 --zip && node tools/pack.mjs win32 x64 --zip",
+    "start": "npm run build && electron .",
+    "pack": "npm run build && node .compiled/tools/pack.mjs",
+    "pack:windows": "npm run build && node .compiled/tools/pack.mjs win32 x64",
+    "pack:mac": "npm run build && node .compiled/tools/pack.mjs darwin arm64",
+    "release": "npm run build && node .compiled/tools/pack.mjs darwin arm64 --zip && node .compiled/tools/pack.mjs win32 x64 --zip",
     "player:mac": "sh players/mac/build.sh",
-    "player:windows": "node tools/player-windows.mjs",
-    "icon": "electron tools/icon.mjs",
-    "test": "node --test \"test/*.mjs\""
+    "player:windows": "npm run build && node .compiled/tools/player-windows.mjs",
+    "icon": "npm run build && electron .compiled/tools/icon.mjs",
+    "test": "npm run build && node --test \".compiled/test/*.mjs\"",
+    "build": "node tools/build.mts",
+    "typecheck": "node tools/build.mts --check",
+    "watch": "node tools/build.mts --watch",
+    "effect": "node tools/build.mts --update-effect",
+    "look": "npm run build && node .compiled/tools/look.mjs",
+    "drive": "npm run build && node .compiled/tools/drive.mjs",
+    "lyrics": "npm run build && node .compiled/tools/lyrics.mjs",
+    "pretend": "npm run build && node .compiled/tools/pretend.mjs"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
-    "electron": "^45.8.2"
+    "@types/kuromoji": "^0.1.3",
+    "@types/node": "^24.19.5",
+    "electron": "^45.8.2",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3"
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.9.12",
