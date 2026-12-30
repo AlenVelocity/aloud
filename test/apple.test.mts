@@ -4,8 +4,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { makeApple, blend, read } from '../src/main/lyrics/apple.js'
+import { makeApple, blend, read, recheckBlend } from '../src/main/lyrics/apple.js'
+import { choose } from '../src/main/lyrics/choose.js'
+import { makeStore } from '../src/main/lyrics/index.js'
+import { readLrc, readWords } from '../src/main/lyrics/parse.js'
 import { voices } from '../src/shared/timing.js'
+import { sustain } from '../src/stage/kinetic/score.js'
 
 const head = `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" itunes:timing="Line" xml:lang="ja">
 <head><metadata><ttm:agent type="person" xml:id="v1"/><ttm:agent type="group" xml:id="v1000"/>
@@ -117,6 +121,134 @@ test('another record can lend its word times, and nothing else', () => {
   )
   assert.equal(blend(apple, { kind: 'none', lines: [] }), apple)
   assert.equal(blend(apple, null), apple)
+})
+
+test('blending inline starts keeps the same fills and no holds, even inside a word or at a line end', () => {
+  const lines = readLrc(`[00:05]<00:05>Placeholder <00:06.2>item <00:06.4>zero<00:07.4>
+[00:09]<00:09>Moon<00:09.5>light
+[00:13]<00:13>星<00:14.2>空<00:15.4>`)
+  const chosen = choose([{ id: 1, dur: 20, lines }], 20)
+  assert.ok(chosen)
+  const apple = read(
+    `<tt><body>
+    <p begin="5" end="7.4">Placeholder item zero</p>
+    <p begin="9" end="11.4">Moonlight</p>
+    <p begin="13" end="15.4">星空</p>
+  </body></tt>`,
+    20,
+  )
+  assert.ok(apple)
+  const merged = blend(apple, { kind: 'timed', ...chosen })
+  assert.equal(merged.sync, 'word')
+  const direct = voices(chosen, 20).lines
+  const blended = voices(merged, 20).lines
+  assert.deepEqual(
+    blended.map((l) => l.words?.length),
+    [3, 2, 2],
+  )
+  for (const [i, line] of blended.entries()) {
+    assert.ok(line.words)
+    assert.deepEqual(line.words, direct[i].words)
+    for (const word of line.words) {
+      assert.equal(word.release, undefined)
+      assert.equal(sustain(word, word.t + 0.6), 0)
+    }
+  }
+})
+
+test('a measured release survives a later fill boundary and can coincide with the next start', () => {
+  const apple = read('<tt><body><p begin="5" end="9">Test each note</p></body></tt>', 10)
+  assert.ok(apple)
+  const lines = readWords(`lines:
+  - text: Test each note
+    start_ms: 5000
+    words:
+      - text: Test
+        start_ms: 5000
+        end_ms: 5140
+      - text: each
+        start_ms: 6200
+        end_ms: 7400
+      - text: note
+        start_ms: 7400
+        end_ms: 8600`)
+  lines[0].words[0].end = 6.2
+  const merged = blend(apple, { kind: 'timed', lines })
+  const words = voices(merged, 10).lines[0].words
+  assert.ok(words)
+  assert.deepEqual(
+    words.map((w) => w.release),
+    [5.14, 7.4, 8.6],
+  )
+  assert.equal(sustain(words[0], 5.6), 0)
+  assert.ok(sustain(words[1], 6.8) > 0)
+  assert.ok(sustain(words[2], 8) > 0)
+})
+
+test('an old Apple blend can be repaired once without guessing from adjacent timestamps', async (t) => {
+  const { dir } = await folder(t)
+  const store = makeStore(dir)
+  const song = { name: 'Timing test', artist: 'Aloud', dur: 10 }
+  const apple = read('<tt><body><p begin="1" end="4">One two</p></body></tt>', 10)
+  const native = read(
+    `<tt><body><p begin="1" end="4">
+    <span begin="1" end="2.2">One </span><span begin="2.2" end="4">two</span>
+  </p></body></tt>`,
+    10,
+  )
+  assert.ok(apple && native)
+  // A v2 blend of start-only LRC looked identical to these real TTML notes.
+  await store.write(song, { ...native, timingVersion: 2 })
+  const old = await store.read(song)
+  assert.ok(old)
+  const donor = { kind: 'timed' as const, lines: readLrc('[00:01]<00:01>One <00:02.2>two<00:04>') }
+  const unexpected = async () => assert.fail('unexpected lookup')
+  const { signal } = new AbortController()
+  const verified = await recheckBlend(old, async () => native, unexpected, signal)
+  assert.ok(verified && !verified.changed)
+  assert.deepEqual(verified.lyrics.lines, old.lines)
+  const repaired = await recheckBlend(
+    old,
+    async () => apple,
+    async () => donor,
+    signal,
+  )
+  assert.ok(repaired?.changed)
+  await store.write(song, repaired.lyrics)
+  const saved = await store.read(song)
+  assert.ok(saved?.kind === 'timed')
+  assert.deepEqual(saved.lines[0].words, donor.lines[0].words)
+  assert.equal(sustain(voices(saved, 10).lines[0].words?.[0], 1.6), 0)
+  assert.equal(await recheckBlend(saved, unexpected, unexpected, signal), undefined)
+})
+
+test('missing, mismatched or cancelled sources leave old Apple timings alone', async () => {
+  const apple = read('<tt><body><p begin="1" end="4">One two</p></body></tt>', 10)
+  assert.ok(apple)
+  const at = (start: number) => ({
+    kind: 'timed' as const,
+    lines: readLrc(`[00:01]<00:01>One <00:${start}>two<00:04>`),
+  })
+  const old = { ...blend(apple, at(2.2)), timingVersion: 2 }
+  assert.ok(old.lines[0].words)
+  for (const w of old.lines[0].words) w.release = w.end
+  const before = structuredClone(old)
+  const controller = new AbortController()
+  const { signal } = controller
+  const unexpected = async () => assert.fail('unexpected lookup')
+  const sheet = async () => apple
+  for (const skip of [{ ...old, local: true }, { ...old, picked: 'lrclib:1' }, apple])
+    assert.equal(await recheckBlend(skip, unexpected, unexpected, signal), undefined)
+  assert.equal(await recheckBlend(old, async () => null, unexpected, signal), undefined)
+  assert.equal(await recheckBlend(old, sheet, async () => null, signal), undefined)
+  assert.equal(await recheckBlend(old, sheet, async () => at(2.3), signal), undefined)
+  const pending = Promise.withResolvers<ReturnType<typeof at>>()
+  const checking = recheckBlend(old, sheet, () => pending.promise, signal)
+  await Promise.resolve()
+  controller.abort()
+  pending.resolve(at(2.2))
+  assert.equal(await checking, undefined)
+  assert.deepEqual(old, before)
 })
 
 test('coming in over the end of a line is the next line, not a second voice', () => {

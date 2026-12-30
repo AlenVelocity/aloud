@@ -33,10 +33,10 @@ node --input-type=module <<'JS'
 import { blend } from './.compiled/src/main/lyrics/apple.js'
 import { voices } from './.compiled/src/shared/timing.js'
 
-const apple = { kind: 'timed', source: 'apple', timingVersion: 2, sync: 'line',
+const apple = { kind: 'timed', source: 'apple', timingVersion: 3, sync: 'line',
   lines: [{ text: 'one two three', t: 9, end: 12, explicitEnd: true }] }
 const words = ['One,', 'two,', 'three'].map((text, i) => ({
-  text, t: 9.2 + i * 0.5, end: 9.6 + i * 0.5
+  text, t: 9.2 + i * 0.5, end: 9.6 + i * 0.5, release: 9.6 + i * 0.5
 }))
 const merged = blend(apple, { kind: 'timed', lines: [{ words, end: 11 }] })
 console.table(voices(merged, 20).lines[0].words)
@@ -53,7 +53,7 @@ The first word starts at 9.2, finishes filling at roughly 9.416 and releases at 
 
 1. **A version chosen by hand.** It is saved in `picked/` and nothing that is found later replaces it. Choosing Aloud's pick, or a file, removes it.
 2. **Imported TTML.** A user-selected file is parsed once and saved as JSON in `imported/`. It comes before anything found. Undo removes this parsed copy and restarts resolution. The chosen file stays in place. If somebody turns the file down for Aloud's pick, the copy stays with an `unused` mark, so it can be chosen again.
-3. **Aloud's cache.** `lyrics/` holds previous results. A cached Apple sheet ends the lyric search, even if it only has line times. Other cached results appear immediately and still get an Apple check.
+3. **Aloud's cache.** `lyrics/` holds previous results. A cached Apple sheet ends the lyric search, with [one exception for older blends](#what-survives-a-restart). Other cached results appear immediately and still get an Apple check.
 4. **Apple Music's local cache.** A matching sheet wins. If Aloud already has a timed copy, it tries to borrow matching words from it. If there was no Aloud cache hit and the new Apple sheet has only line times, the network gets a chance to add detail. A fresh Apple sheet already containing multiword timing needs no such request.
 5. **LRCLIB.** On a miss, the app waits 350 ms before beginning the online lyric search, so a quick skip can avoid it. When Apple had no sheet, the app also retries the local scan after successive waits of 2.5, 5, 12 and 30 seconds. Those waits accumulate. Apple Music may write its copy after playback starts. If it arrives first, a later network result can still lend it word timings. A song that another player is playing gets the first look and no retries, because nothing new will be written for it.
 
@@ -114,8 +114,10 @@ Both [stores](../src/main/lyrics/index.ts) use the first 16 hexadecimal characte
 Each write puts a timestamp and `format: 4` into a sibling `.part` file and renames it. Missing or unparsable entries are misses. The current store has no lyric count or size eviction policy. Three separate rules govern reuse.
 
 - **File compatibility.** Format 3 is still accepted for imports, Apple results and timed records whose script is neither Japanese nor Chinese. The migration targets a selection bug that allowed a Japanese copy to displace the original. [The language tests](../test/languages.test.mts) exercise the exception.
-- **Expiry.** Untimed, instrumental and empty results expire after three days. Timed results remain readable. The main process skips background lyric refresh for imports and Apple entries.
+- **Expiry.** Untimed, instrumental and empty results expire after three days. Timed results remain readable. Imports and Apple entries skip the regular community refresh.
 - **Quality refresh.** For timed community records, `timingVersion: 2` permits 14 days before the next check. Older timing is eligible immediately unless checked in the previous day. A replacement must still be timed, cover at least as many lines with multiple words and include normalized matches for at least 70% of the cached lines. A weaker timed result records `checked` on the old copy. An abort or untimed response leaves it alone. The overlap check uses a set, so repeated choruses count repeatedly and order is irrelevant.
+
+Apple timing version 2 saved native word timings and blends under the same label. A blend could mistake the next start for a measured release. Aloud shows the cached copy immediately and checks possible blends against the local Apple sheet. Only a line-timed sheet needs another community lookup. If the words, starts and word boundaries match, Aloud updates the releases and saves Apple timing version 3. Missing or mismatched sources leave the old copy in place.
 
 ## The three parsers
 
@@ -183,6 +185,8 @@ A matching title script can settle the choice. Otherwise the winning script must
 `fitWords` flattens timed pieces and scans forward for the next clean line near its cue, starting within roughly three seconds and accumulating less than 25 seconds of pieces. It compares concatenated keys to tolerate different word breaks. Similarity must reach 0.86, with a length difference of at most one unit or 12%, whichever is larger. Each second of distance costs 0.1 in match ranking. A selected span is consumed in order. That makes repeated hooks tractable, although a greedy early choice can steal a later match.
 
 `spread` transfers those starts onto the displayed wording. Exact Han or kana matches and finer syllable splits are cut back out of the displayed string, preserving punctuation. Equal word counts can align by individual similarity. An exact match with different boundaries must still supply a measured start for each needed display word. A missing boundary can cost the entire fit.
+
+In a raw word file, an explicit word end can supply a missing release. In finished lyrics, `end` may come from the next start or a line estimate, so only `release` carries evidence of a hold into an Apple blend. A measured release stays valid even if it coincides with the next start.
 
 A candidate needs at least 50% fitted lines and an absolute median offset below 600 ms. Ranking rewards coverage and measured releases and penalizes offset. Even on the winning track, a start at least 600 ms away from a center supported by two close votes is withheld. If no detailed file fits well enough, an alternate can bring its own wording if at least a quarter of the base lines match within 600 ms and it has at least 70% as many lines. The result's `from`, `words`, `records` and `agree` fields describe the base ID, optional timing donor ID, distinct candidate count and rounded agreement.
 

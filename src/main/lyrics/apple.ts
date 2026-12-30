@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { key, alike } from '../../shared/text.js'
 import { writes } from '../../shared/script.js'
-import { fitWords, TIMING_VERSION } from './choose.js'
+import { fitWords } from './choose.js'
 import { readTTML } from './ttml.js'
 
 interface AppleSong extends Recording {
@@ -20,6 +20,8 @@ const durationToleranceSeconds = 1.6
 const exactTitleToleranceSeconds = 0.15
 const anonymousToleranceSeconds = 1.2
 const cacheLeadMs = 4000
+// Only Apple blends changed. Community timings have their own refresh schedule.
+const appleTimingVersion = 3
 // Apple Music keeps the lyrics it has shown in its own cache, next to the app.
 // This finds the entry for the song that is playing and reads it. Nothing is
 // asked of Apple, nothing in the cache is changed, and if the files move or
@@ -195,7 +197,7 @@ export function read(sheet: string, dur: number): ParsedLyrics | null {
   return {
     kind: 'timed',
     source: 'apple',
-    timingVersion: TIMING_VERSION,
+    timingVersion: appleTimingVersion,
     sync,
     lines: lines.map((l) => ({ ...l, explicitEnd: true, words: l.words?.length ? l.words : undefined })),
   }
@@ -210,7 +212,7 @@ export function blend(apple: TimedLyrics, other?: Lyrics | null): TimedLyrics {
   const timed = other.lines.filter((l): l is RawLine & { words: Word[] } => (l.words?.length ?? 0) > 1)
   if (!timed.length) return apple
   const lines = apple.lines.map((l) => ({ ...l, k: key(l.text) }))
-  const fits = fitWords(lines, timed)
+  const fits = fitWords(lines, timed, 'lyrics')
   let found = 0
   const out = lines.map(({ k, ...l }, i) => {
     const f = fits[i],
@@ -223,5 +225,52 @@ export function blend(apple: TimedLyrics, other?: Lyrics | null): TimedLyrics {
     found++
     return { ...l, t: f.t, end: Math.max(l.end, f.words[f.words.length - 1].t + 0.1), words: f.words }
   })
-  return found ? { ...apple, sync: 'word', lines: out.sort((a, b) => a.t - b.t) } : apple
+  return found
+    ? { ...apple, timingVersion: appleTimingVersion, sync: 'word', lines: out.sort((a, b) => a.t - b.t) }
+    : apple
+}
+
+// Version 2 stored both native Apple words and blends as "apple". Even a real
+// release can coincide with the next start. Check the sources before changing it.
+export async function recheckBlend(
+  cached: Lyrics,
+  findSheet: () => Promise<TimedLyrics | null>,
+  findDonor: () => Promise<Lyrics | null>,
+  signal: AbortSignal,
+) {
+  if (
+    cached.kind !== 'timed' ||
+    cached.source !== 'apple' ||
+    cached.local ||
+    cached.picked ||
+    cached.timingVersion !== 2 ||
+    cached.sync !== 'word' ||
+    signal.aborted
+  )
+    return
+  // A blend can only add multiword timing to leads, starting at the first word.
+  for (const { background, t, words } of cached.lines) {
+    if (!words || words.length < 2) continue
+    if (background || t !== words[0].t || words.some((w) => w.release == null || w.release !== w.end)) return
+  }
+  const sheet = await findSheet()
+  if (!sheet || signal.aborted || sheet.lines.length !== cached.lines.length) return
+  const fresh = sheet.sync === 'word' ? sheet : blend(sheet, await findDonor())
+  if (signal.aborted || fresh.sync !== 'word') return
+
+  // A different upload or a partial lookup can't vouch for these word times.
+  // Keep the cached wording, singers and cues. Only the releases can change.
+  let changed = false
+  const lines: RawLine[] = []
+  for (const [i, line] of cached.lines.entries()) {
+    const other = fresh.lines[i]
+    if (line.text !== other.text || line.words?.length !== other.words?.length) return
+    for (const [j, w] of (line.words ?? []).entries()) {
+      const next = other.words![j]
+      if (w.t !== next.t || w.text !== next.text || w.end !== next.end) return
+      if (w.release !== next.release) changed = true
+    }
+    lines.push({ ...line, words: other.words })
+  }
+  return { lyrics: { ...cached, timingVersion: appleTimingVersion, lines }, changed }
 }

@@ -213,10 +213,11 @@ test('an enhanced LRC keeps its inline boundaries, including the final empty mar
 
 test('aligned syllables survive even when the display uses a single word', () => {
   const times = [
-    { text: 'a', t: 1, end: 2 },
+    { text: 'a', t: 1, end: 2, release: 1.14 },
     { text: 'b', t: 2, end: 6 },
   ]
   const [line] = fitWords([{ k: 'ab', text: 'ab', t: 1 }], [{ words: times, end: 6 }])
   assert.ok(line)
+  assert.equal(line.words[0].release, 1.14)
   assert.equal(line.words[1].release, 6)
 })
