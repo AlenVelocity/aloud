@@ -418,7 +418,11 @@ export function choose(records: Candidate[], dur: number, clue: Clue = {}) {
 const pieces = (l: TextLine) => l.text.split(' ').filter((w) => key(w))
 
 // Finds each clean line inside the running list of timed words, a little either side of its time.
-export function fitWords(lines: KeyedLine[], timed: { words: Word[]; end?: number }[]) {
+export function fitWords(
+  lines: KeyedLine[],
+  timed: { words: Word[]; end?: number }[],
+  source: 'wordFile' | 'lyrics' = 'wordFile',
+) {
   const alignmentWindowSeconds = 3
   const maximumPhraseSeconds = 25
   const minimumWordSimilarity = 0.86
@@ -426,7 +430,15 @@ export function fitWords(lines: KeyedLine[], timed: { words: Word[]; end?: numbe
   const penaltyPerSecond = 0.1
   const sequence = timed
     .flatMap((l) =>
-      l.words.map((w, i) => ({ ...w, k: key(w.text), last: i === l.words.length - 1, lineEnd: l.end })),
+      l.words.map((w, i) => ({
+        ...w,
+        // A raw word file can supply a measured end. In finished lyrics
+        // the next start or the phrase boundary may have filled that field.
+        release: w.release ?? (source === 'wordFile' ? w.end : undefined),
+        k: key(w.text),
+        last: i === l.words.length - 1,
+        lineEnd: l.end,
+      })),
     )
     .filter((w) => w.k)
   let from = 0
@@ -469,6 +481,10 @@ export function fitWords(lines: KeyedLine[], timed: { words: Word[]; end?: numbe
   })
 }
 
+function timedWord(text: string, first: Word, last = first) {
+  return { text, t: first.t, end: last.end, release: last.release }
+}
+
 // Gives the clean line's own words the times found. Only starts that were really timed are used.
 function spread(l: KeyedLine, ws: KeyedWord[], exact: boolean) {
   const own = isCJ(l.text) ? null : pieces(l)
@@ -479,7 +495,7 @@ function spread(l: KeyedLine, ws: KeyedWord[], exact: boolean) {
   // Preserve syllable boundaries inside a written word when supplied.
   if (exact && ws.length > own.length) return cut(l.text, ws)
   if (own.length === ws.length && own.every((w, i) => same(key(w), ws[i].k) || alike(key(w), ws[i].k) > 0.4))
-    return own.map((text, i) => ({ text, t: ws[i].t, end: ws[i].end, release: ws[i].end }))
+    return own.map((text, i) => timedWord(text, ws[i]))
   if (!exact) return null
   const at: [number, KeyedWord][] = []
   let n = 0
@@ -495,7 +511,7 @@ function spread(l: KeyedLine, ws: KeyedWord[], exact: boolean) {
     n += key(text).length
     const e = at.filter((a) => a[0] < n).at(-1)
     if (!e) return null
-    out.push({ text, t: hit[1].t, end: e[1].end, release: e[1].end })
+    out.push(timedWord(text, hit[1], e[1]))
   }
   return out
 }
@@ -512,7 +528,7 @@ function cut(text: string, ws: KeyedWord[]) {
     }
     if (got !== ws[i].k) return null
     while (p < text.length && !key(text[p]) && !/[(（「『"]/.test(text[p])) p++
-    out.push({ text: text.slice(s, p), t: ws[i].t, end: ws[i].end, release: ws[i].end })
+    out.push(timedWord(text.slice(s, p), ws[i]))
   }
   if (p < text.length && key(text.slice(p))) return null
   return out

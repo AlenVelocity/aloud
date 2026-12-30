@@ -5,7 +5,7 @@ import path from 'node:path'
 import { makeStore, fetchLyrics, songKey, Offline } from './lyrics/index.js'
 import { createVersions } from './versions.js'
 import { nudgeOf, setNudge, versionOf } from '../shared/versions.js'
-import { makeApple, blend } from './lyrics/apple.js'
+import { makeApple, blend, recheckBlend } from './lyrics/apple.js'
 import { readTTML } from './lyrics/ttml.js'
 import { spellOut, tongueOf } from './reading/index.js'
 import { scriptIn } from '../shared/script.js'
@@ -99,6 +99,8 @@ export function createPlayback(
     const me = song
     const { signal, isCurrentPlayback } = playback.begin()
     const began = Date.now()
+    // Anonymous sheets can only belong to a song that Apple Music itself is playing.
+    const findSheet = () => apple.find(me, me.elsewhere ? undefined : began).catch(() => null)
     // a kept song is there at once, with its cover. a new one waits a moment, so skipping through ten songs asks for one
     versions.forget()
     versions
@@ -114,7 +116,23 @@ export function createPlayback(
         if (last && sameSong(last, me)) tell('state', reported(last, me.key))
         if (me.other) return await finish({ kind: 'none', lines: [] })
         if (had) await finish(had)
-        if (!isCurrentPlayback() || chosen(had) || had?.source === 'apple') return
+        if (!isCurrentPlayback() || chosen(had)) return
+        if (had?.source === 'apple') {
+          const checked = await recheckBlend(
+            had,
+            findSheet,
+            async () => {
+              await delay(skipDelayMs)
+              if (!isCurrentPlayback() || me.lyrics !== had) return null
+              return fetchLyrics({ ...me, audio: apple.audio(me) }, signal).catch(() => null)
+            },
+            signal,
+          )
+          if (!checked || !isCurrentPlayback() || me.lyrics !== had) return
+          if (checked.changed) await settle(checked.lyrics)
+          else await store.write(me, checked.lyrics)
+          return
+        }
         const found = await official()
         if (!isCurrentPlayback()) return
         if (!found && !me.elsewhere) later()
@@ -162,8 +180,7 @@ export function createPlayback(
       await finish(best)
     }
     const official = async () => {
-      // words that came without a name can only belong to a song that Apple Music itself is playing
-      const got = await apple.find(me, me.elsewhere ? undefined : began).catch(() => null)
+      const got = await findSheet()
       me.audio = apple.audio(me)
       if (!got || !isCurrentPlayback() || chosen(me.lyrics)) return false
       await settle(blend(got, me.lyrics))
