@@ -36,6 +36,7 @@ export function makePanel({
   setSync,
   wake,
   versions,
+  clip,
 }: PanelOptions) {
   const panel = $('tools')
   let state: TileState = { chosen: 'auto', on: 'lyrics', can: () => true },
@@ -117,6 +118,10 @@ export function makePanel({
   $('others').addEventListener('click', () => {
     panel.hidePopover()
     versions()
+  })
+  $('clipOpen').addEventListener('click', () => {
+    panel.hidePopover()
+    clip()
   })
   $('lyricFile').addEventListener('click', () => {
     const local = $('lyricFile').dataset.local === 'true'
@@ -206,6 +211,7 @@ export function makePanel({
       }
       $('nudgeRow').inert = !timed
       $('syncRow').inert = !timed
+      $('clipRow').inert = !timed
       reading = readingOf(s?.lyrics)
       $('romaRow').inert = !reading.can
       $('romaName').textContent = reading.name

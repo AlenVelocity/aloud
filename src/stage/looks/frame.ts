@@ -45,7 +45,7 @@ export function frameFor(
   canvas: Pick<HTMLCanvasElement, 'width' | 'height'>,
   t: number,
   before: number | undefined,
-  { dpr = 1, wild = 0.5, still = false, levels, cut = false }: FrameOptions = {},
+  { dpr = 1, wild = 0.5, still = false, levels, cut = false, box, fill = false }: FrameOptions = {},
 ): LookFrame {
   const { width: w, height: h } = canvas,
     scenes = record?.scenes ?? []
@@ -59,7 +59,8 @@ export function frameFor(
     w,
     h,
     dpr,
-    box: boxFor(w, h, dpr),
+    box: box ?? boxFor(w, h, dpr),
+    fill,
     line,
     next: line && scenes[line.index + 1],
     last: line && scenes[line.index - 1],

@@ -1,5 +1,6 @@
 import type { LookId } from '../stage/looks/types.js'
 import type { Mode } from './reading.js'
+import type { ClipRequest, ClipSound, ClipState } from './clips.js'
 import type { Lyrics, Recording, Version } from './lyrics.js'
 import type { Can, PlaybackState, Level, OpenPlayer, Transport } from './player.js'
 
@@ -75,6 +76,8 @@ export interface MainMessages {
   full: boolean
   note: string
   versions: Versions
+  clip: ClipState
+  clipSound: ClipSound
 }
 export interface PageMessages extends Omit<Settings, 'full'> {
   update: 'approve' | 'later' | 'releases'
@@ -91,6 +94,12 @@ export interface PageMessages extends Omit<Settings, 'full'> {
   lyricFile: { key: string; reset?: boolean }
   versions: { key: string }
   version: { key: string; id: string }
+  clip: ClipRequest
+  clipCancel: void
+  /** Asks for the file that the song is in. */
+  clipSound: { key: string }
+  /** Where the last one was saved. */
+  clipShow: void
   chrome: boolean
   full: void
   close: void

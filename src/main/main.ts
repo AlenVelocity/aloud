@@ -13,6 +13,7 @@ import { iconUrl } from './artwork.js'
 import { makeLighting } from './lighting.js'
 import { preferences } from './settings.js'
 import { createPlayback } from './playback.js'
+import { createClips } from './clips.js'
 import { createWindow } from './window.js'
 import { updates } from './updates/index.js'
 import type { Tell } from '../shared/ipc.js'
@@ -68,6 +69,7 @@ const {
   covers,
   artwork: { tidyCovers, onArt },
 } = playback
+const clips = createClips(() => win, tell)
 const lighting = makeLighting(() => {
   const { song } = playback
   return { song, nudge: sync() + playback.nudge }
@@ -133,6 +135,8 @@ function open(focus: boolean) {
   currentWindow.on('closed', () => {
     win = null
     ready = false
+    // The window that draws one would keep Aloud open with nothing to see.
+    clips.stop()
   })
 }
 const { control, listen, seekResult, reconnect } = transport({
@@ -215,6 +219,10 @@ ipcMain.on('aloud', async (e, ...args: unknown[]) => {
   } else if (type === 'lyricFile' && song && v?.key === song.key) await changeLyrics(song, !!v.reset)
   else if (type === 'versions' && song && v.key === song.key) await versions.list(song)
   else if (type === 'version' && song && v.key === song.key) await versions.use(song, v.id)
+  else if (type === 'clip') await clips.save(v)
+  else if (type === 'clipCancel') clips.cancel()
+  else if (type === 'clipSound') await clips.choose(v.key)
+  else if (type === 'clipShow') clips.show()
   else if (type === 'romaji') {
     settings.romaji = v
     save()
@@ -232,6 +240,7 @@ app.on('activate', () => open(true))
 app.on('before-quit', () => {
   quitting = true
   updater.stop()
+  clips.stop()
   lighting.enable(false)
   player?.stop()
   saveNow()
@@ -242,7 +251,7 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => globalShortcut.unregisterAll())
 app.whenReady().then(() => {
   lighting.enable(settings.lighting)
-  serve({ films, covers })
+  serve({ films, covers }, { sound: clips.soundFile })
   session.defaultSession.setPermissionRequestHandler((_, __, ok) => ok(false))
   let { shortcut } = settings
   try {

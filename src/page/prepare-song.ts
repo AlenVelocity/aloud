@@ -11,7 +11,10 @@ type Identity = Pick<Song, 'key' | 'name' | 'artist' | 'dur'>
 export type PageScore = Identity &
   (({ kind: 'timed' } & ReturnType<typeof voices>) | { kind: 'untimed'; lines: TextLine[]; vocals?: never })
 
-export function prepareSong(song: Song, can: (id: RendererId) => boolean) {
+export function prepareSong(
+  song: Identity & Pick<Song, 'lyrics' | 'romaji'>,
+  can: (id: RendererId) => boolean,
+) {
   const { key, name, artist, lyrics, romaji } = song,
     dur = reach(song)
   const identity = { key, name, artist, dur }

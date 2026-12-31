@@ -99,6 +99,10 @@ export interface FrameOptions {
   still?: boolean
   levels?: Levels | { live: false }
   cut?: boolean
+  /** Where the type goes, if there are no controls to stay clear of. */
+  box?: Box
+  /** The type should be as large as it goes, at the cost of the look's usual letters. */
+  fill?: boolean
 }
 export interface LookFrame {
   /** Absolute song time and elapsed song seconds since this canvas last drew. */
@@ -109,6 +113,7 @@ export interface LookFrame {
   h: number
   dpr: number
   box: Box
+  fill: boolean
   line: Scene | undefined
   next: Scene | undefined
   last: Scene | undefined

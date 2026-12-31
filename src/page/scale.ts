@@ -276,3 +276,46 @@ export function makeScale(
     },
   }
 }
+
+const marksPerSecond = 2
+
+/** How long something is, out of how long it may be, and where it is playing. Press inside it to go there. */
+export function makeRuler(el: HTMLElement, { longest, scrub }: { longest: number; scrub(at: number): void }) {
+  const pen = sheet(el)
+  let length = 0,
+    held = false
+  const at = (e: PointerEvent) =>
+    clamp(((e.clientX - el.getBoundingClientRect().left - 4) / (el.clientWidth - 8)) * longest, 0, length)
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button) return
+    held = true
+    el.setPointerCapture(e.pointerId)
+    scrub(at(e))
+  })
+  el.addEventListener('pointermove', (e) => {
+    if (held) scrub(at(e))
+  })
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    el.addEventListener(end, () => {
+      held = false
+    })
+  return {
+    get held() {
+      return held
+    },
+    tick(long: number, hand: number) {
+      length = long
+      const bar = pen(long.toFixed(2), hand.toFixed(2))
+      if (!bar) return
+      const w = el.clientWidth - 8,
+        x = 4 + (Math.min(hand, longest) / longest) * w,
+        marks = longest * marksPerSecond
+      for (let i = 0; i <= marks; i++) {
+        const mark = 4 + (i / marks) * w
+        if (Math.abs(mark - x) < 4) continue
+        bar(mark, i % (5 * marksPerSecond) ? 8 : 15, 2, i / marksPerSecond <= long ? 0.9 : 0.26)
+      }
+      bar(x, 26, 4, 1)
+    },
+  }
+}

@@ -71,6 +71,7 @@ On a Mac Aloud follows Apple Music.
 | l | open the menu |
 | p | choose a player, on Windows |
 | s | every version of the lyrics, or back |
+| c | save a clip, or back |
 | m, shift+m | next or previous look |
 | k | switch to the Lyrics page, or back |
 | v | switch to one of the picture looks, or back |
@@ -123,6 +124,16 @@ Aloud shows cached lyrics immediately. It rechecks older timing formats and revi
 If the words are wrong or late, choose **Versions** in the menu. Every version of the song’s lyrics that Aloud can find plays along side by side, in the look you have on. The row at the top changes the look. Under each one is how it differs from the one in use. Click one to see it in the whole window, step through the rest with the up and down arrows, and keep one with **Use this**. Aloud remembers it for that recording and doesn’t replace it with anything else. To go back, use the one called Aloud’s pick.
 
 For a recording with better timings on disk, choose **Use a file…** in the menu. Aloud reads absolute line and span times, including [AMLL background vocals](https://github.com/amll-dev/amll-ttml-db/blob/main/instructions/ttml-specification-en.md) marked `ttm:role="x-bg"`. Simultaneous starts and explicitly overlapping lines also get their own space. Aloud saves the parsed lyrics locally for that recording. **Undo** goes back to the lyrics Aloud found and keeps the original file.
+
+## Clips
+
+**Save a clip…** in the menu turns a few lines into a video, up to 30 seconds long. It opens with about 15 seconds from the line that is on. Choose other lines, a look, and tall for a phone or wide. The preview is what you get. It is saved as an MP4 at 60 frames a second, 1080 by 1920 or 1920 by 1080, with those lines in it and nothing around them. If the song pauses for long in between, its title comes up there, as it does in Aloud.
+
+The speaker, or the space bar, plays those lines in your player along with the preview. When you stop, the song goes back to where it was.
+
+That sound isn’t in the video, because Aloud never has the song, only the place it is at. There are two ways to add it. Put the song on where you post it, and start it at the second Aloud tells you, which is also in the file name. Or choose **Use a file…** if you have the song as a file, and it goes into the video. The speaker then plays the file, and **Timing** shifts the words if it starts sooner or later than the song in the player. Downloads from Apple Music are locked and can’t be used.
+
+It is saved in the background from a copy of the song, so you can go on listening, skip or minimise Aloud meanwhile. If you cancel or quit there is no file.
 
 ## Sound
 

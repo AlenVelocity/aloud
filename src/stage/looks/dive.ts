@@ -42,6 +42,9 @@ interface Paint {
 // can pass. Both are fixed for a song, so draw() only follows the clock.
 export const context = '2d'
 
+/** How much higher the narrow letters have to stand to be used where the broad ones were meant. */
+const worthwhile = 1.12
+
 // Every light tone reads on every dark one, whatever the cover is.
 const css = (c: number[]) => `rgb(${c.map((v) => Math.round(clamp(v) * 255)).join(' ')})`
 function tones(ink: Ink[]) {
@@ -113,12 +116,18 @@ export function open(canvas: {
         strip = { ...area, h: area.h * part, y: s.high ? area.y : area.y + area.h * (1 - part) }
         area = { ...area, h: area.h * (0.91 - part), y: s.high ? area.y + area.h * (part + 0.09) : area.y }
       }
-      const set = place(c, s.line, area, {
-        style: s.style,
+      const options = {
         align: s.align,
         voice: s.reply ? 2 : 1,
         stretch: s.reply ? 0.76 : s.title ? 0.85 : 1,
-      })
+      }
+      let set = place(c, s.line, area, { ...options, style: s.style })
+      // Broad letters leave most of a tall picture empty. The narrow ones stand higher in the same width.
+      if (f.fill && !s.reply)
+        for (const style of ['press', 'rush']) {
+          const other = place(c, s.line, area, { ...options, style })
+          if (other.h > set.h * worthwhile) set = other
+        }
       const all = [...set.pieces, ...set.reading, ...(strip ? [{ ...strip, top: 0 }] : [])]
       const x = Math.min(...all.map((p) => p.x)),
         y = Math.min(...all.map((p) => p.y - p.top))

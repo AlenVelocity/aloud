@@ -39,9 +39,11 @@ The window uses sandboxing, context isolation, background throttling and no spel
 | To main | `look`, `visual`, `wild`, `romaji`, `nudge`, `sync`, `lighting` | Save preferences. A reading change can also produce new lyrics. |
 | To main | `player`, `auto` | Turn to the player with this ID, which has to be open. Go to a music app when it starts, or stay. |
 | To main | `versions`, `version` | Look for every version of the active key's lyrics, or keep one of them. |
+| To main | `clip`, `clipCancel`, `clipShow`, `clipSound` | Save some lines as a video, stop doing so, show the file, or choose a file with the sound. |
 | To main | `lyricFile`, `palette`, `meter` | Import or undo for the active key, relay three background colours and motion preference, request Windows levels. |
 | To page | `hello`, `full`, `note` | Restore preferences and platform flags, mirror full screen, show transient feedback. |
 | To page | `versions` | The versions known so far, which one is in use, how each differs from it, and whether the search is still running or offline. |
+| To page | `clip`, `clipSound` | How far the clip is and where it starts, or the sound file that was chosen and what is wrong with it. |
 | To page | `song`, `lyrics`, `art` | Establish a recording, refresh the song payload, or update just its image URL. |
 | To page | `state`, `level`, `seekFailed` | Reconcile the clock, update the level envelopes, or roll back the latest matching seek. A Windows state also names the player and says what it allows. |
 | To page | `players` | Everything that is open on Windows, with icons, and the one to stay with. |
@@ -175,6 +177,17 @@ A tile lays out the same picture as the window and draws it with fewer pixels: i
 - The typeface tables are global, so every tile sets its own language before it measures or draws, and the page sets its own back afterwards.
 - Each tile keeps one look open and no spares. Chromium stops at 16 WebGL contexts, which is where the limit of nine comes from.
 - [The captions](../src/page/version-text.ts) compare a version with the one in use: another script, different wording, longer or shorter lines, seconds earlier or later, word times. At most two facts are given, and one that doesn't fit is left out whole.
+
+### Some lines as a video
+
+[The clip view](../src/page/clips.ts) opens from the menu or with C. It takes a copy of the song, its cover and its correction, and from then on the player makes no difference to what is saved. The page underneath stops drawing.
+
+- [An excerpt](../src/stage/looks/excerpt.ts) is a song record with only the chosen scenes in it. Cutting the time alone would leave the neighbours in, since Dive keeps the next line inside this one. The scenes keep their numbers from the whole song, so they look as they do there.
+- A clip starts on a whole second of the recording, 0.2 to 1.2 seconds before its first line. Other apps can only place a song by the second. It ends up to 0.8 seconds after the last voice, or sooner if another line is near.
+- The preview is the video with fewer pixels. Both use the same framing, which leaves room for what a phone lays over the top and the foot. In a tall one Dive sets a line in narrow letters if those stand at least 12% higher.
+- [Listening without a file](../src/page/clip-along.ts) moves the player to the lines and back to their start when they are over, and the preview takes its time from the player's clock. A sweep over many lines is one seek. It turns round a second before the recording ends, or the player would go on to the next one. If the song changes, or somebody pauses or moves it in the player, Aloud lets go and leaves it there. Otherwise it goes back to where it was.
+- [Main](../src/main/clips.ts) opens a hidden window for each video. [Its page](../src/page/clip-maker.ts) steps through the frames as fast as it can, encodes them with WebCodecs and hands over the whole file. [Mediabunny](https://github.com/Vanilagy/mediabunny) writes the MP4. The file is written under another name and renamed at the end. Cancelling closes the window, and one that says nothing for a minute is given up. That minute is counted in glances, so time asleep isn't in it.
+- Sound comes from a file somebody chooses. Chromium decodes it, after `afconvert` on a Mac for the formats Chromium can't be relied on to read. [The same function](../src/page/clip-audio.ts) cuts it for the preview and for the video. The preview's clock allows for the delay of the speakers.
 
 ### The timeline is a ruler
 
