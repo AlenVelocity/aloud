@@ -16,9 +16,9 @@ pub struct Job { pub turn: u64, pub apple: bool, pub at: f64, pub name: Option<S
 
 pub fn work(jobs: Receiver<Job>, tell: Sender<Woke>) {
     unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
-    let mut ui = start().ok();
-    // finding the slider takes a while, so it is looked up before it is needed and kept
-    let mut kept = ui.as_ref().and_then(slider);
+    // Apple Music is left alone until somebody seeks. Looking for the slider goes through its window, and doing that as Aloud
+    // started could freeze it. With no song there is no slider either, so it went through all of it for nothing
+    let (mut ui, mut kept) = (None, None);
     while let Ok(mut job) = jobs.recv() {
         // only the last of several matters. the ones before it have been answered already
         while let Ok(j) = jobs.try_recv() { job = j }
@@ -51,25 +51,24 @@ fn same(job: &Job) -> Option<f64> {
     (job.at >= 0.0 && job.at < dur).then_some(dur)
 }
 
-/// The slider that says where the song is. There must be exactly one, by this name, in Apple Music's own window.
+/// The slider that says where the song is, by its name, in Apple Music's own window. It comes before the page that is open there,
+/// so stopping at the first one leaves a long playlist out of it. Whether it fits the song is checked before it is set.
 fn slider(u: &IUIAutomation) -> Option<IUIAutomationRangeValuePattern> {
     unsafe {
         let id = u.CreatePropertyCondition(UIA_AutomationIdPropertyId, &VARIANT::from(BSTR::from("LCDScrubber"))).ok()?;
         let kind = u.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_SliderControlTypeId.0)).ok()?;
         let both = u.CreateAndCondition(&id, &kind).ok()?;
         let desk = u.GetRootElement().ok()?;
-        let mut found = None;
         for pid in pids(is_apple_exe) {
             let own = u.CreatePropertyCondition(UIA_ProcessIdPropertyId, &VARIANT::from(pid as i32)).ok()?;
             let windows = desk.FindAll(TreeScope_Children, &own).ok()?;
             for i in 0..windows.Length().ok()? {
-                let Ok(all) = windows.GetElement(i).and_then(|w| w.FindAll(TreeScope_Descendants, &both)) else { continue };
-                for j in 0..all.Length().unwrap_or(0) { if found.is_some() { return None } found = all.GetElement(j).ok(); }
+                let Ok(e) = windows.GetElement(i).and_then(|w| w.FindFirst(TreeScope_Descendants, &both)) else { continue };
+                if !e.CurrentIsEnabled().ok()?.as_bool() { return None }
+                return e.GetCurrentPatternAs(UIA_RangeValuePatternId).ok()
             }
         }
-        let e = found?;
-        if !e.CurrentIsEnabled().ok()?.as_bool() { return None }
-        e.GetCurrentPatternAs(UIA_RangeValuePatternId).ok()
+        None
     }
 }
 
@@ -77,7 +76,7 @@ fn slider(u: &IUIAutomation) -> Option<IUIAutomationRangeValuePattern> {
 fn slide(u: &IUIAutomation, kept: &mut Option<IUIAutomationRangeValuePattern>, job: &Job) -> Option<f64> {
     unsafe {
         same(job)?;
-        // Apple Music may have been closed and opened since
+        // the first time, or Apple Music may have been closed and opened since
         if !kept.as_ref().is_some_and(|s| s.CurrentMaximum().is_ok_and(|m| m > 0.0)) { *kept = slider(u) }
         let s = kept.as_ref()?;
         let (from, to) = (s.CurrentMinimum().ok()?, s.CurrentMaximum().ok()?);
