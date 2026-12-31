@@ -51,6 +51,8 @@ interface Paint {
   settled?: boolean
   plain?: boolean
   past?: boolean
+  /** How much of it is there, 0 to 1. */
+  come?: number
 }
 // The whole song is one camera move through its own letters. Every line sits
 // inside the ink of the one before it, so the type of one is the ground of
@@ -64,6 +66,8 @@ export const context = '2d'
 
 /** How much higher the narrow letters have to stand to be used where the broad ones were meant. */
 const worthwhile = 1.12
+/** How much of a fall goes by before a line that was kept back is all there. */
+const arrivingShare = 0.3
 
 // The previous line can still be sung after the camera has landed. A
 // completed fall has exactly zero weight, even if the note is still held.
@@ -434,7 +438,7 @@ export function open(canvas: {
     m: Transform,
     t: number,
     f: LookFrame,
-    { ground, type, settled = false, plain = false, past = false }: Paint = shots[i],
+    { ground, type, settled = false, plain = false, past = false, come = 1 }: Paint = shots[i],
   ) {
     const s = shots[i],
       g = geometry(i, f),
@@ -443,7 +447,7 @@ export function open(canvas: {
     const traveling = run && pose && owner === i && pose.start
     if (traveling) m = traveling
     if (g.w * scale < 7) return
-    c.globalAlpha = smooth((g.w * scale - 7) / 12)
+    c.globalAlpha = smooth((g.w * scale - 7) / 12) * come
     const colour = shade(ground, type, 1),
       list: { p: Glyph; z: number; type: string; clip?: boolean }[] = []
     for (const p of g.set.pieces) {
@@ -666,7 +670,8 @@ export function open(canvas: {
       q = m
       depth = 0
       for (let i = k + 1; i < Math.min(shots.length, k + 3); i++) {
-        if (shots[i].way.pull) break
+        // A long silence leaves the time to read the next line in there, well before it is sung.
+        if (shots[i].way.pull || shots[i - 1].hangs) break
         const parent = geometry(i - 1, f)
         if (
           f.heldNotes &&
@@ -690,6 +695,9 @@ export function open(canvas: {
         if (sizeOf(q) < 0.004) break
         seen.push({ i, m: q, depth: ++depth })
       }
+      // It comes up as the camera sets off.
+      const come =
+        back?.hangs && !f.still ? smooth((t - back.go) / ((back.land - back.go) * arrivingShare)) : 1
       seen.sort((a, b) => a.depth - b.depth)
       const outer = seen[0].copy ?? shots[seen[0].i]
       c.fillStyle = shade(outer.ground, outer.type, 0)
@@ -707,6 +715,7 @@ export function open(canvas: {
           settled: f.still,
           plain: !!o.copy,
           past: !!o.past,
+          come: o.i >= k ? come : 1,
         })
         if (o.i === k && !o.copy && here.under.length) company(k, o.m, t, f)
         if (o.i === k - 1 && !o.copy && back.under.length) company(k - 1, o.m, t, f)

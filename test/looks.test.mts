@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { LOOKS, fileOf, loadLook } from '../src/stage/looks/index.js'
 import { cast, picture, shotAt } from '../src/stage/looks/director.js'
+import { plan } from '../src/stage/looks/dive-plan.js'
 import { frameFor } from '../src/stage/looks/frame.js'
 import { read, inks } from '../src/stage/kinetic/ink.js'
 import { score } from '../src/stage/kinetic/score.js'
@@ -363,6 +364,40 @@ test('with time to spare Dive falls in one go, even out of a held note', async (
       most = Math.max(most, v)
     }
     assert.ok(most > 1)
+  }
+})
+
+test('while a line waits in silence Dive does not show the next one, and at a normal pace it does', async (t) => {
+  for (let key = 0; key < 12; key++) {
+    const said = new Set<string>()
+    const look = await openLook(t, 'dive', { said: (word) => said.add(word.toLowerCase()) })
+    const record = score({
+      key: 'wait' + key,
+      name: 'Soundcheck',
+      dur: 40,
+      lines: [
+        { t: 0.2, end: 2, text: 'kettle' },
+        { t: 2.2, end: 4, text: 'lantern' },
+        { t: 13, end: 15, text: 'harbour' },
+        { t: 24, end: 26, text: 'thunder' },
+      ],
+    })
+    look.song(record)
+    const { go } = plan(record).find((s) => s.line.text === 'lantern')!
+    const sees = (at: number, word: string, still = false) => {
+      said.clear()
+      look.draw(record, at, still)
+      return said.has(word)
+    }
+    for (let at = 2.3; at < go - 0.02; at += 0.1) {
+      assert.ok(sees(at, 'lantern') && !said.has('harbour'), `song ${key} at ${at.toFixed(1)}s`)
+      assert.ok(!sees(at, 'harbour', true), 'nor while it holds still')
+    }
+    // From there on it is up all the way down, and long before it is sung.
+    for (let at = go + 0.5; at < 15; at += 0.1)
+      assert.ok(sees(at, 'harbour'), `song ${key} at ${at.toFixed(1)}s`)
+    // Unless the camera pulls out to it, a line that comes right after is in the letters from the start.
+    if (!plan(record).find((s) => s.line.text === 'lantern')!.way.pull) assert.ok(sees(1, 'lantern'))
   }
 })
 
