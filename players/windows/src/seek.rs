@@ -6,11 +6,13 @@
 use crate::{is_apple_exe, now, pids, session_song, status, Status, Woke};
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::Duration;
-use windows::core::{Interface, Result, BSTR};
+use windows::core::{Interface, Result, BOOL, BSTR};
 use windows::Media::Control::GlobalSystemMediaTransportControlsSession as Session;
+use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
+use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible};
 
 pub struct Job { pub turn: u64, pub apple: bool, pub at: f64, pub name: Option<String>, pub dur: Option<f64>, pub session: Session }
 
@@ -60,19 +62,29 @@ fn slider(u: &IUIAutomation) -> Option<IUIAutomationRangeValuePattern> {
         let both = u.CreateAndCondition(&id, &kind).ok()?;
         let list = u.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_ListControlTypeId.0)).ok()?;
         let either = u.CreateOrCondition(&both, &list).ok()?;
-        let desk = u.GetRootElement().ok()?;
-        for pid in pids(is_apple_exe) {
-            let own = u.CreatePropertyCondition(UIA_ProcessIdPropertyId, &VARIANT::from(pid as i32)).ok()?;
-            let windows = desk.FindAll(TreeScope_Children, &own).ok()?;
-            for i in 0..windows.Length().ok()? {
-                let Ok(e) = windows.GetElement(i).and_then(|w| w.FindFirst(TreeScope_Descendants, &either)) else { continue };
-                if e.CurrentControlType().ok()? != UIA_SliderControlTypeId { continue }
-                if !e.CurrentIsEnabled().ok()?.as_bool() { return None }
-                return e.GetCurrentPatternAs(UIA_RangeValuePatternId).ok()
-            }
+        for w in open_windows(&pids(is_apple_exe)) {
+            let Ok(e) = u.ElementFromHandle(w).and_then(|w| w.FindFirst(TreeScope_Descendants, &either)) else { continue };
+            if e.CurrentControlType().ok()? != UIA_SliderControlTypeId { continue }
+            if !e.CurrentIsEnabled().ok()?.as_bool() { return None }
+            return e.GetCurrentPatternAs(UIA_RangeValuePatternId).ok()
         }
         None
     }
+}
+
+/// The windows of these programs, minimised ones too. UI Automation can look for them as well, but it asks every window on the
+/// desktop whose it is, and that was slow.
+fn open_windows(pids: &[u32]) -> Vec<HWND> {
+    unsafe extern "system" fn each(w: HWND, all: LPARAM) -> BOOL {
+        unsafe { (*(all.0 as *mut Vec<HWND>)).push(w) }
+        true.into()
+    }
+    let mut all: Vec<HWND> = vec![];
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&raw mut all as isize));
+        all.retain(|w| { let mut pid = 0; GetWindowThreadProcessId(*w, Some(&mut pid)); pids.contains(&pid) && IsWindowVisible(*w).as_bool() });
+    }
+    all
 }
 
 /// Gives back the moment it was set, once Apple Music is seen to be there.
@@ -83,7 +95,7 @@ fn slide(u: &IUIAutomation, kept: &mut Option<IUIAutomationRangeValuePattern>, j
         if !kept.as_ref().is_some_and(|s| s.CurrentMaximum().is_ok_and(|m| m > 0.0)) { *kept = slider(u) }
         let s = kept.as_ref()?;
         let (from, to) = (s.CurrentMinimum().ok()?, s.CurrentMaximum().ok()?);
-        // finding it can take a third of a second. look again right before touching it
+        // finding it takes a moment. look again right before touching it
         let dur = same(job)?;
         if s.CurrentIsReadOnly().ok()?.as_bool() || from != 0.0 || (to - dur).abs() > 1.5 || job.at > to { return None }
         s.SetValue(job.at).ok()?;
