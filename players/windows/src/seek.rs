@@ -16,8 +16,7 @@ pub struct Job { pub turn: u64, pub apple: bool, pub at: f64, pub name: Option<S
 
 pub fn work(jobs: Receiver<Job>, tell: Sender<Woke>) {
     unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
-    // Apple Music is left alone until somebody seeks. Looking for the slider goes through its window, and doing that as Aloud
-    // started could freeze it. With no song there is no slider either, so it went through all of it for nothing
+    // Apple Music is left alone until somebody seeks. Without a song there is no slider to find
     let (mut ui, mut kept) = (None, None);
     while let Ok(mut job) = jobs.recv() {
         // only the last of several matters. the ones before it have been answered already
@@ -51,19 +50,23 @@ fn same(job: &Job) -> Option<f64> {
     (job.at >= 0.0 && job.at < dur).then_some(dur)
 }
 
-/// The slider that says where the song is, by its name, in Apple Music's own window. It comes before the page that is open there,
-/// so stopping at the first one leaves a long playlist out of it. Whether it fits the song is checked before it is set.
+/// The slider that says where the song is, by its name, in Apple Music's own window. Never go into a list there: it puts all its
+/// rows together again for every row that is looked at, and with a long one Apple Music froze. The bar with the slider comes before
+/// the page and its lists, so the first list ends the search. Whether the slider fits the song is checked before it is set.
 fn slider(u: &IUIAutomation) -> Option<IUIAutomationRangeValuePattern> {
     unsafe {
         let id = u.CreatePropertyCondition(UIA_AutomationIdPropertyId, &VARIANT::from(BSTR::from("LCDScrubber"))).ok()?;
         let kind = u.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_SliderControlTypeId.0)).ok()?;
         let both = u.CreateAndCondition(&id, &kind).ok()?;
+        let list = u.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_ListControlTypeId.0)).ok()?;
+        let either = u.CreateOrCondition(&both, &list).ok()?;
         let desk = u.GetRootElement().ok()?;
         for pid in pids(is_apple_exe) {
             let own = u.CreatePropertyCondition(UIA_ProcessIdPropertyId, &VARIANT::from(pid as i32)).ok()?;
             let windows = desk.FindAll(TreeScope_Children, &own).ok()?;
             for i in 0..windows.Length().ok()? {
-                let Ok(e) = windows.GetElement(i).and_then(|w| w.FindFirst(TreeScope_Descendants, &both)) else { continue };
+                let Ok(e) = windows.GetElement(i).and_then(|w| w.FindFirst(TreeScope_Descendants, &either)) else { continue };
+                if e.CurrentControlType().ok()? != UIA_SliderControlTypeId { continue }
                 if !e.CurrentIsEnabled().ok()?.as_bool() { return None }
                 return e.GetCurrentPatternAs(UIA_RangeValuePatternId).ok()
             }

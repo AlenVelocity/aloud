@@ -8,7 +8,7 @@ This is the same in every look with words, except Lyrics, which keeps its dots. 
 
 ## Apple Music on Windows
 
-To seek in Apple Music, Aloud has to find the slider in its window. It used to go looking as soon as it started, through the whole window, even with no song loaded. Apple Music once froze at that moment, and this search is the likely reason. Aloud now looks when you seek for the first time, and stops as soon as it has found the slider. That first seek can take a moment longer.
+To seek in Apple Music, Aloud has to find the slider in its window. It used to go looking as soon as it started, through the whole window and every list in it, even with no song loaded. Apple Music once froze at that moment, stuck in a long list, and this search is the likely reason. Aloud now looks when you seek for the first time, and it never goes into a list. That first seek can take a moment longer.
 
 Other players on Windows and Apple Music on the Mac never needed this.
 
