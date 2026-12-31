@@ -6,19 +6,20 @@
 use crate::{is_apple_exe, now, pids, session_song, status, Status, Woke};
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::Duration;
-use windows::core::{Interface, Result, BSTR};
+use windows::core::{Interface, Result, BOOL, BSTR};
 use windows::Media::Control::GlobalSystemMediaTransportControlsSession as Session;
+use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
+use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible};
 
 pub struct Job { pub turn: u64, pub apple: bool, pub at: f64, pub name: Option<String>, pub dur: Option<f64>, pub session: Session }
 
 pub fn work(jobs: Receiver<Job>, tell: Sender<Woke>) {
     unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
-    let mut ui = start().ok();
-    // finding the slider takes a while, so it is looked up before it is needed and kept
-    let mut kept = ui.as_ref().and_then(slider);
+    // Apple Music is left alone until somebody seeks. Without a song there is no slider to find
+    let (mut ui, mut kept) = (None, None);
     while let Ok(mut job) = jobs.recv() {
         // only the last of several matters. the ones before it have been answered already
         while let Ok(j) = jobs.try_recv() { job = j }
@@ -51,37 +52,50 @@ fn same(job: &Job) -> Option<f64> {
     (job.at >= 0.0 && job.at < dur).then_some(dur)
 }
 
-/// The slider that says where the song is. There must be exactly one, by this name, in Apple Music's own window.
+/// The slider that says where the song is, by its name, in Apple Music's own window. Never go into a list there: it puts all its
+/// rows together again for every row that is looked at, and with a long one Apple Music froze. The bar with the slider comes before
+/// the page and its lists, so the first list ends the search. Whether the slider fits the song is checked before it is set.
 fn slider(u: &IUIAutomation) -> Option<IUIAutomationRangeValuePattern> {
     unsafe {
         let id = u.CreatePropertyCondition(UIA_AutomationIdPropertyId, &VARIANT::from(BSTR::from("LCDScrubber"))).ok()?;
         let kind = u.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_SliderControlTypeId.0)).ok()?;
         let both = u.CreateAndCondition(&id, &kind).ok()?;
-        let desk = u.GetRootElement().ok()?;
-        let mut found = None;
-        for pid in pids(is_apple_exe) {
-            let own = u.CreatePropertyCondition(UIA_ProcessIdPropertyId, &VARIANT::from(pid as i32)).ok()?;
-            let windows = desk.FindAll(TreeScope_Children, &own).ok()?;
-            for i in 0..windows.Length().ok()? {
-                let Ok(all) = windows.GetElement(i).and_then(|w| w.FindAll(TreeScope_Descendants, &both)) else { continue };
-                for j in 0..all.Length().unwrap_or(0) { if found.is_some() { return None } found = all.GetElement(j).ok(); }
-            }
+        let list = u.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_ListControlTypeId.0)).ok()?;
+        let either = u.CreateOrCondition(&both, &list).ok()?;
+        for w in open_windows(&pids(is_apple_exe)) {
+            let Ok(e) = u.ElementFromHandle(w).and_then(|w| w.FindFirst(TreeScope_Descendants, &either)) else { continue };
+            if e.CurrentControlType().ok()? != UIA_SliderControlTypeId { continue }
+            if !e.CurrentIsEnabled().ok()?.as_bool() { return None }
+            return e.GetCurrentPatternAs(UIA_RangeValuePatternId).ok()
         }
-        let e = found?;
-        if !e.CurrentIsEnabled().ok()?.as_bool() { return None }
-        e.GetCurrentPatternAs(UIA_RangeValuePatternId).ok()
+        None
     }
+}
+
+/// The windows of these programs, minimised ones too. UI Automation can look for them as well, but it asks every window on the
+/// desktop whose it is, and that was slow.
+fn open_windows(pids: &[u32]) -> Vec<HWND> {
+    unsafe extern "system" fn each(w: HWND, all: LPARAM) -> BOOL {
+        unsafe { (*(all.0 as *mut Vec<HWND>)).push(w) }
+        true.into()
+    }
+    let mut all: Vec<HWND> = vec![];
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&raw mut all as isize));
+        all.retain(|w| { let mut pid = 0; GetWindowThreadProcessId(*w, Some(&mut pid)); pids.contains(&pid) && IsWindowVisible(*w).as_bool() });
+    }
+    all
 }
 
 /// Gives back the moment it was set, once Apple Music is seen to be there.
 fn slide(u: &IUIAutomation, kept: &mut Option<IUIAutomationRangeValuePattern>, job: &Job) -> Option<f64> {
     unsafe {
         same(job)?;
-        // Apple Music may have been closed and opened since
+        // the first time, or Apple Music may have been closed and opened since
         if !kept.as_ref().is_some_and(|s| s.CurrentMaximum().is_ok_and(|m| m > 0.0)) { *kept = slider(u) }
         let s = kept.as_ref()?;
         let (from, to) = (s.CurrentMinimum().ok()?, s.CurrentMaximum().ok()?);
-        // finding it can take a third of a second. look again right before touching it
+        // finding it takes a moment. look again right before touching it
         let dur = same(job)?;
         if s.CurrentIsReadOnly().ok()?.as_bool() || from != 0.0 || (to - dur).abs() > 1.5 || job.at > to { return None }
         s.SetValue(job.at).ok()?;

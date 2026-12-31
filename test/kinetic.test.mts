@@ -75,7 +75,7 @@ test('cuts follow the clock in both directions and reprises remember their compo
   assert.equal(styles.size, 4)
 })
 
-test('the name of the song comes up when a verse is over, not after every line of a slow one', () => {
+test('the name of the song comes up in a real break, not in a short pause or after every line of a slow verse', () => {
   const lines: ScoreInput['lines'] = []
   let t = 8
   // Each line is two seconds long, with this much silence behind it.
@@ -85,15 +85,15 @@ test('the name of the song comes up when a verse is over, not after every line o
       t += 2 + wait
     }
   }
-  sing(1, 1, 1, 7) // a verse, and a break
+  sing(1, 1, 1, 8) // a verse, and a break
   sing(9, 8, 9) // three lines on their own
-  sing(1, 1, 1, 1, 5) // the next verse
+  sing(1, 1, 1, 1, 7.5) // the next verse, and a pause too short for the name
   sing(14) // one line, and then only the band
   sing(1, 6) // the last two, and the end
   const { scenes } = score({ name: 'Exhibit 04', key: 'slow', dur: t, lines })
   assert.deepEqual(
     scenes.flatMap((s, i) => (s.title ? [scenes[i - 1]?.text ?? 'the start'] : [])),
-    ['the start', 'line 3', 'line 11', 'line 12', 'line 14'],
+    ['the start', 'line 3', 'line 12', 'line 14'],
   )
   // Without it the line stays until the next one, so there is never nothing to show.
   scenes.slice(1).forEach((s, i) => assert.equal(s.t, scenes[i].until))
