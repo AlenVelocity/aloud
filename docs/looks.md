@@ -176,6 +176,8 @@ For moving type, depth contains the factor `min(1, 1.9 / rows) × (0.004 + 0.018
 
 ### Through the title
 
+The title comes up in the intro, after a passage of at least four lines, in any silence of 12 seconds or more and at the end. In a slow passage with silence after every line, the last line stays up instead. This is decided in [`score()`](../src/stage/kinetic/score.ts) and is the same in every look.
+
 Dive holds the song name in view, then glides into a stroke to find the next lyric. In a long instrumental it finds another copy of the title there first, roughly every six seconds. The opening title includes the credit. The last title stays in view through the end. The camera slows at each name, with an even stretch in the middle of each move. An early backing voice ends the break in time for its own cue.
 
 Backing voices use evenly sized letters with a faint copy just behind them. The copy recedes as the camera approaches so the next line has a clean ground. Timed words deepen in colour without changing size.

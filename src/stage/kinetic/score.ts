@@ -14,9 +14,12 @@ export interface Span {
   word?: Word
   tied?: boolean
 }
+/** A silence longer than this is a break, or the wait between the lines of a slow passage. */
+export const creditGapSeconds = 4.5
 const minimumColourHoldSeconds = 1.25,
-  creditGapSeconds = 4.5,
-  creditDelaySeconds = 0.55
+  creditDelaySeconds = 0.55,
+  passageLines = 4,
+  longBreakSeconds = 12
 // All decisions are indexed by the record and song time. A seek needs no pre-roll.
 import { hash, median } from '../../shared/text.js'
 import { isUnspaced } from '../../shared/script.js'
@@ -89,7 +92,8 @@ export function score(song: ScoreInput): LookRecord {
   const reading = [note, credit(song.artist)].filter(Boolean).join(', ')
   let section = 0,
     since = -Infinity,
-    colour = 0
+    colour = 0,
+    run = 0
   function add(line: Line, until: number, title = false) {
     const id = hash(seed + line.text)
     const hook = !title && refrain.has(line.text)
@@ -120,7 +124,14 @@ export function score(song: ScoreInput): LookRecord {
     const next = lines[i + 1]?.t ?? song.dur
     // The scene lasts until the last voice in it has finished.
     const end = vocals.reduce((t, v) => (v.of === line ? Math.max(t, v.end) : t), line.end)
-    const cut = next - end > creditGapSeconds && song.name ? end + creditDelaySeconds : next
+    // The name of the song goes up when a passage is over. A slow one is silent for just as long after every line,
+    // and there the line stays up instead, unless the wait gets too long for it.
+    const silence = next - end,
+      apart = silence > creditGapSeconds
+    run++
+    const over = run >= passageLines || silence >= longBreakSeconds || i === lines.length - 1
+    const cut = apart && over && song.name ? end + creditDelaySeconds : next
+    if (apart) run = 0
     add(line, cut)
     if (cut < next) credits(cut, next)
   })

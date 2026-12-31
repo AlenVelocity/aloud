@@ -84,7 +84,7 @@ const cut = (dur: number, lines: ReturnType<typeof at>) =>
 test('Dive holds the title in breaks and goes through its letters to the next line', () => {
   const shots = cut(120, at([20, 23], [30, 33], [63, 66], [68, 71], [100, 103]))
   const titles = shots.filter((s) => s.title)
-  assert.deepEqual([...new Set(titles.map((s) => s.scene.t))], [0, 23.55, 33.55, 71.55, 103.55])
+  assert.deepEqual([...new Set(titles.map((s) => s.scene.t))], [0, 33.55, 71.55, 103.55])
   assert.ok(titles[0].line.romaji)
   assert.ok(titles.slice(1).every((s) => !s.line.romaji))
   for (const s of titles) {
