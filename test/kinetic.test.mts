@@ -61,7 +61,7 @@ test('cuts follow the clock in both directions and reprises remember their compo
       'Blue, blue!',
       '東京中央郵便局',
       '東京中央郵便局',
-      'Exhibit 04',
+      '東京中央郵便局',
       'Blue, blue!',
       'Exhibit 04',
       'Blue, blue!',
@@ -73,6 +73,30 @@ test('cuts follow the clock in both directions and reprises remember their compo
   assert.deepEqual(score(sample), score(structuredClone(sample)))
   const styles = new Set(Array.from({ length: 16 }, (_, key) => score({ ...sample, key: String(key) }).style))
   assert.equal(styles.size, 4)
+})
+
+test('the name of the song comes up when a verse is over, not after every line of a slow one', () => {
+  const lines: ScoreInput['lines'] = []
+  let t = 8
+  // Each line is two seconds long, with this much silence behind it.
+  const sing = (...silences: number[]) => {
+    for (const wait of silences) {
+      lines.push({ text: 'line ' + lines.length, t, end: t + 2 })
+      t += 2 + wait
+    }
+  }
+  sing(1, 1, 1, 7) // a verse, and a break
+  sing(9, 8, 9) // three lines on their own
+  sing(1, 1, 1, 1, 5) // the next verse
+  sing(14) // one line, and then only the band
+  sing(1, 6) // the last two, and the end
+  const { scenes } = score({ name: 'Exhibit 04', key: 'slow', dur: t, lines })
+  assert.deepEqual(
+    scenes.flatMap((s, i) => (s.title ? [scenes[i - 1]?.text ?? 'the start'] : [])),
+    ['the start', 'line 3', 'line 11', 'line 12', 'line 14'],
+  )
+  // Without it the line stays until the next one, so there is never nothing to show.
+  scenes.slice(1).forEach((s, i) => assert.equal(s.t, scenes[i].until))
 })
 
 test('unmarked punctuation and unmatched text survive partial word timing', () => {

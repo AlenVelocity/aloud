@@ -1,4 +1,5 @@
 import { rand, clamp, mix, pieces, isUnspaced } from './kit.js'
+import { creditGapSeconds } from '../kinetic/score.js'
 import type { Scene, Line, Word, Vocal, LookRecord } from './types.js'
 
 export interface Copy {
@@ -37,6 +38,8 @@ export interface Shot {
   inhale: boolean
   go: number
   land: number
+  /** It stays up through a long silence. */
+  hangs: boolean
 }
 const LIGHT = [0, 1, 5],
   DARK = [2, 3, 4],
@@ -293,6 +296,7 @@ export function plan(record: LookRecord) {
       Math.max(land - Math.min(most, Math.max(0.22, gap + 0.14)), heard + 0.14, s.cue + 0.12),
     )
     if (s.blank) s.go = Math.max(0, land - 1.4)
+    s.hangs = !s.blank && !s.title && gap > creditGapSeconds
     s.land = land
   })
   return shots
