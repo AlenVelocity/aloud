@@ -36,7 +36,7 @@ The window uses sandboxing, context isolation, background throttling and no spel
 | --- | --- | --- |
 | To main | `ready`, `chrome`, `full`, `min`, `close`, `access` | Start the handshake, manage window controls or open the Mac Automation pane. |
 | To main | `do` | Allow toggle, next, back and open, or a bounded seek with key, target and request ID. |
-| To main | `look`, `visual`, `wild`, `romaji`, `nudge`, `sync`, `lighting` | Save preferences. A reading change can also produce new lyrics. |
+| To main | `look`, `visual`, `wild`, `heldNotes`, `romaji`, `nudge`, `sync`, `lighting` | Save preferences. A reading change can also produce new lyrics. |
 | To main | `player`, `auto` | Turn to the player with this ID, which has to be open. Go to a music app when it starts, or stay. |
 | To main | `versions`, `version` | Look for every version of the active key's lyrics, or keep one of them. |
 | To main | `clip`, `clipCancel`, `clipShow`, `clipSound` | Save some lines as a video, stop doing so, show the file, or choose a file with the sound. |
@@ -61,6 +61,7 @@ The [native protocol](../players/README.md) on stdin and stdout is separate. A `
 | `romaji` | `off` | Also `both` or `only`. The menu label depends on language. |
 | `shift`, `nudge` | 0, empty object | Windows playback correction, which the page calls `sync`, and a dictionary of per-recording lyric corrections. The plain recording key belongs to Aloud's pick. Another version adds `:file` or `:lrclib:` and its number. Zero removes an entry, except for a file that would otherwise inherit an older plain one. |
 | `stay`, `last` | null, empty string | The player to stay with on Windows while auto-switch is off, and the last one a song came from. |
+| `heldNotes` | false | Whether the camera in Dive follows long notes. The row takes the place of Energy while Dive is chosen. |
 | `lighting` | false | Optional SignalRGB sender. The sync row is hidden on Mac. The lighting row has no equivalent platform gate in the panel. |
 | `bounds`, `full`, `shortcut` | null, false, Ctrl+Alt+L | Window geometry, full-screen preference and system shortcut. |
 
@@ -182,7 +183,7 @@ A tile lays out the same picture as the window and draws it with fewer pixels: i
 
 [The clip view](../src/page/clips.ts) opens from the menu or with C. It takes a copy of the song, its cover and its correction, and from then on the player makes no difference to what is saved. The page underneath stops drawing.
 
-- [An excerpt](../src/stage/looks/excerpt.ts) is a song record with only the chosen scenes in it. Cutting the time alone would leave the neighbours in, since Dive keeps the next line inside this one. The scenes keep their numbers from the whole song, so they look as they do there.
+- [An excerpt](../src/stage/looks/excerpt.ts) is a song record with only the chosen scenes in it. Cutting the time alone would leave the neighbours in, since Dive keeps the next line inside this one. The scenes keep their numbers from the whole song, so they look as they do there. Dive plans its camera again for the lines that are left, so [the held notes](../src/stage/looks/dive-holds.ts) are picked again too. A word the song has held twice before can be held in a clip of its own.
 - A clip starts on a whole second of the recording, 0.2 to 1.2 seconds before its first line. Other apps can only place a song by the second. It ends up to 0.8 seconds after the last voice, or sooner if another line is near.
 - The preview is the video with fewer pixels. Both use the same framing, which leaves room for what a phone lays over the top and the foot. In a tall one Dive sets a line in narrow letters if those stand at least 12% higher.
 - [Listening without a file](../src/page/clip-along.ts) moves the player to the lines and back to their start when they are over, and the preview takes its time from the player's clock. A sweep over many lines is one seek. It turns round a second before the recording ends, or the player would go on to the next one. If the song changes, or somebody pauses or moves it in the player, Aloud lets go and leaves it there. Otherwise it goes back to where it was.

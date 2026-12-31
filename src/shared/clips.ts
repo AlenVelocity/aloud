@@ -19,6 +19,8 @@ export interface ClipRequest {
   shape: Shape
   /** 0 to 1. */
   wild: number
+  /** Whether Dive follows the long notes. */
+  heldNotes: boolean
   /** Without the large movements, as it was in the preview. */
   still: boolean
   /** The first and the last scene in it, in the score of the whole song. */

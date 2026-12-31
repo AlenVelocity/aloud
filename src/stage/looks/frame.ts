@@ -45,7 +45,16 @@ export function frameFor(
   canvas: Pick<HTMLCanvasElement, 'width' | 'height'>,
   t: number,
   before: number | undefined,
-  { dpr = 1, wild = 0.5, still = false, levels, cut = false, box, fill = false }: FrameOptions = {},
+  {
+    dpr = 1,
+    wild = 0.5,
+    still = false,
+    levels,
+    cut = false,
+    heldNotes = false,
+    box,
+    fill = false,
+  }: FrameOptions = {},
 ): LookFrame {
   const { width: w, height: h } = canvas,
     scenes = record?.scenes ?? []
@@ -67,6 +76,7 @@ export function frameFor(
     voices: (record?.vocals ?? []).filter((v) => v.t <= t && t < v.end),
     ink,
     wild,
+    heldNotes: heldNotes && !still,
     still,
     levels: still ? QUIET : levels?.live ? levels : fromWords(line, t),
   }

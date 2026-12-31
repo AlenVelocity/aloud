@@ -27,6 +27,7 @@ interface ClipHost {
   look(): RendererId
   /** 0 to 1. */
   wild(): number
+  heldNotes(): boolean
   player: ClipPlayer
   note(text: string): void
   changed(): void
@@ -210,7 +211,7 @@ export function makeClips(host: ClipHost) {
       now = part.from + position(performance.now())
     part = span(list, a, b, nudge)
     part.to = Math.min(part.to, part.from + longestClipSeconds)
-    record = excerpt(prepared.record, list[a].index, list[b].index, part.to)
+    record = excerpt(prepared.record, song?.lyrics, list[a].index, list[b].index, part.to)
     setTongue(prepared.tongue)
     looks.song(record)
     const inside = now >= part.from && now < part.to
@@ -362,6 +363,7 @@ export function makeClips(host: ClipHost) {
       look,
       shape,
       wild: host.wild(),
+      heldNotes: host.heldNotes(),
       still: reduced.matches,
       first: list[a].index,
       last: list[b].index,
@@ -509,7 +511,12 @@ export function makeClips(host: ClipHost) {
       // The song in the player can go away, and come back.
       if (listenButton.inert === audible()) dress()
       const at = position(nowMs),
-        options = { wild: host.wild(), still: reduced.matches, ...framing(room.w, room.h) }
+        options = {
+          wild: host.wild(),
+          heldNotes: host.heldNotes(),
+          still: reduced.matches,
+          ...framing(room.w, room.h),
+        }
       ruler.tick(seconds(), at)
       lines.at(part.from + at)
       setTongue(prepared.tongue)

@@ -1,6 +1,7 @@
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadLook } from '../src/stage/looks/index.js'
+import { plan } from '../src/stage/looks/dive-plan.js'
 import { ink, letters, place } from '../src/stage/looks/kit.js'
 import { frameFor } from '../src/stage/looks/frame.js'
 import { inks } from '../src/stage/kinetic/ink.js'
@@ -199,6 +200,56 @@ test('in Dive the last word does not jump when the camera lets go', async (t) =>
     all.push(...found)
   }
   assert.deepEqual(all, [])
+})
+
+test('with held notes off a lingering voice cannot jerk the camera back into the previous line', async (t) => {
+  fake(t)
+  const lead = sung('almost home', 0.5, 2.5, 0.7)
+  // The next line arrives while the previous singer is still finishing.
+  // The camera has only a tenth of a second to move to it.
+  lead.words!.at(-1)!.release = 2.5
+  const lines = [lead, sung('we go', 2, 3.5, 0.7), line('again', 3.5, 5)]
+  const { found, followed } = await jumps('dive', 'overlap', 5, lines)
+  assert.ok(followed > 0)
+  assert.deepEqual(found, [])
+})
+
+test('Dive follows a long note in a narrow picture too, with only the letters that are there', async (t) => {
+  fake(t)
+  const { open } = await loadLook('dive')
+  const mark = (text: string, t: number, end: number) => ({ text, t, end, release: end })
+  const lead: Line = {
+    text: 'my father',
+    t: 1,
+    end: 4.4,
+    words: [mark('my', 1, 1.4), mark('fa', 1.4, 3), mark('ther', 3, 4.4)],
+  }
+  const lines = [lead, line('again', 5, 6)]
+  const record = score({ key: 'narrow', name: 'Soundcheck', artist: 'Aloud', dur: 7, vocals: [], lines })
+  const shot = plan(record).findIndex((s) => s.line.text === lead.text)
+  record.diveHolds = new Map([
+    [
+      shot,
+      { motion: 'travel', index: 1, start: 1.4, release: 3, joined: true, returnAt: 3, finish: 3.6 } as const,
+    ],
+  ])
+  const drawnAt = (w: number, h: number, at: number, heldNotes: boolean) => {
+    const drawn: Mark[] = [],
+      canvas = page(w, h, drawn),
+      look = open(canvas as unknown as HTMLCanvasElement)
+    look.song(record)
+    look.draw(frameFor(record, inks(1, null), canvas, at, at - 1 / 60, { heldNotes }))
+    look.close()
+    return { says: drawn.map((d) => d.s).join(''), size: Math.max(...drawn.map((d) => d.size)) }
+  }
+  // Wide enough, it travels along more of them.
+  assert.match(drawnAt(1280, 720, 2.2, true).says, /AA/)
+  const [on, off] = [true, false].map((held) => drawnAt(300, 900, 2.2, held))
+  // The next line is inside this one, and near enough to be seen by then.
+  assert.equal(on.says.replace('AGAIN', ''), off.says)
+  assert.ok(on.size > off.size * 1.1)
+  // Back in its place for the line after it.
+  assert.deepEqual(drawnAt(300, 900, 3.7, true), drawnAt(300, 900, 3.7, false))
 })
 
 test('in Inkwell a word stays put on its page, in a line and on the way back out', async (t) => {

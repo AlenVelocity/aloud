@@ -10,6 +10,7 @@ export interface Settings {
   look: LookId
   visual: LookId
   wild: number
+  heldNotes: boolean
   lighting: boolean
   romaji: Mode
   full: boolean

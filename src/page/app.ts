@@ -117,7 +117,7 @@ function placeControls() {
 // Everything the controls and the player need to know about the above.
 function tell() {
   placeControls()
-  ui.panel.looks({ chosen: chosen(), on: showing, can: usable })
+  ui.panel.looks({ chosen: chosen(), on: showing, can: usable }, record?.diveHolds?.size ?? 0)
   versions.looks({ chosen: readable(), on: versions.look, can })
   const seen = versions.covers ? versions.look : showing
   const listen =
@@ -278,6 +278,7 @@ const clips = makeClips({
     return 'dive'
   },
   wild: () => set.wild / 20,
+  heldNotes: () => ui.panel.heldNotes,
   player: {
     key: () => song?.key ?? null,
     playing: () => state === 'playing',

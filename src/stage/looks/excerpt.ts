@@ -1,4 +1,6 @@
+import type { Lyrics } from '../../shared/lyrics.js'
 import type { FrameOptions, LookRecord, Scene, Vocal } from './types.js'
+import { diveHolds } from './dive-holds.js'
 
 // Some lines of a song, and nothing of the ones around them. Dive keeps the next line inside this one, and Stretch
 // the last ones under it, so cutting the time alone would show both.
@@ -68,7 +70,13 @@ export function reach(list: Passage[], a: number, b: number, longest: number, nu
 }
 
 /** The record of these scenes only. They keep their colours and their place in the song. */
-export function excerpt(record: LookRecord, first: number, last: number, to: number): LookRecord {
+export function excerpt(
+  record: LookRecord,
+  lyrics: Lyrics | null | undefined,
+  first: number,
+  last: number,
+  to: number,
+): LookRecord {
   const scenes = record.scenes.slice(first, last + 1).map((scene, index, all) => ({
     ...scene,
     index,
@@ -77,7 +85,10 @@ export function excerpt(record: LookRecord, first: number, last: number, to: num
   const vocals = record.vocals
     .filter((v): v is Vocal & { of: number } => v.of !== null && v.of >= first && v.of <= last)
     .map((v) => ({ ...v, of: v.of - first }))
-  return { ...record, scenes, vocals, dur: to }
+  const part: LookRecord = { ...record, scenes, vocals, dur: to }
+  // Dive takes another way through fewer lines, so the held notes of the whole song would be in the wrong places.
+  part.diveHolds = lyrics?.kind === 'timed' ? diveHolds(part, lyrics) : undefined
+  return part
 }
 
 /** Where the type goes. Nothing has to stay clear of any controls, but a phone lays its own over the top and the foot. */

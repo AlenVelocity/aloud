@@ -20,7 +20,7 @@ const earliestSeconds = 2
 
 function clipRequest(value: unknown): value is ClipRequest {
   if (!object(value) || !object(value.song) || !object(value.span)) return false
-  const { song, look, shape, wild, still, first, last, span, at, sound } = value,
+  const { song, look, shape, wild, heldNotes, still, first, last, span, at, sound } = value,
     { from, to } = span
   return (
     hasKey(song) &&
@@ -34,6 +34,7 @@ function clipRequest(value: unknown): value is ClipRequest {
     typeof shape === 'string' &&
     Object.hasOwn(SHAPES, shape) &&
     finite(wild) &&
+    typeof heldNotes === 'boolean' &&
     typeof still === 'boolean' &&
     place(first) &&
     place(last) &&
@@ -71,6 +72,7 @@ export function isPageMessage(args: unknown[]): args is Message<PageMessages> {
     case 'wild':
     case 'romaji':
       return valid[type](value)
+    case 'heldNotes':
     case 'lighting':
     case 'meter':
     case 'chrome':

@@ -3,11 +3,30 @@ import assert from 'node:assert/strict'
 import demo from '../tools/looks/demo.json' with { type: 'json' }
 import { voices } from '../src/shared/timing.js'
 import { score } from '../src/stage/kinetic/score.js'
-import { plan, spiral, fall, unfall } from '../src/stage/looks/dive.js'
+import { plan, spiral, fall, unfall, noteLean } from '../src/stage/looks/dive.js'
 
 const { song, r } = demo
 const recordFor = (name: string) => score({ ...song, key: name, name, ...voices(r, song.dur) })
 const light = (c: number) => [0, 1, 5].includes(c)
+
+test('an outgoing note cannot pull the camera back after its fall has settled', () => {
+  // The voice continues well into a new shot. At this speed the weight
+  // reaches exactly zero while the previous singer is still audible.
+  const departure = { go: 1, land: 1.1 }
+  const weight = (t: number) => noteLean(t, 0.2, 1.56, departure)
+  assert.ok(weight(1) > 0.5)
+  let previous = weight(1)
+  for (let ms = 1001; ms <= 1600; ms++) {
+    const next = weight(ms / 1000)
+    assert.ok(next >= 0 && next <= previous + 1e-12)
+    previous = next
+  }
+  assert.equal(weight(1.5), 0)
+  assert.equal(weight(1.57), 0)
+  // Without a departure the voice still drives the normal close-up.
+  assert.ok(noteLean(1.5, 0.2, 1.56) > 0.8)
+  assert.ok(noteLean(1.57, 0.2, 1.56) > 0)
+})
 
 test('the camera starts level on one shot and lands level on the next', () => {
   const nest = { a: [0, 0.08], b: [300, 200] },

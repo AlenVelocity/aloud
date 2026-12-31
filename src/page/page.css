@@ -177,7 +177,7 @@ body:not(.small,.staged) #title.long {
 #says { margin: 10px 2px 8px; font-size: 14px; line-height: 20px; height: 20px; color: #ffffff9c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #says b { color: white; font-weight: 700; margin-right: .3em }
 .row { display: flex; align-items: center; height: 44px; gap: 10px; padding: 0 2px; transition: opacity .16s }
-.row[inert], .row[inert] + #feel { opacity: .3 }
+.row[inert], #wildRow[inert]:not([hidden]) ~ #feel { opacity: .3 }
 #feel { margin: -5px 2px 5px 96px; font-size: 13px; line-height: 18px; height: 18px; color: #ffffff9c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .16s }
 .row > span { width: 84px; flex: none; white-space: nowrap }
 .scale { flex: 1; height: 38px; cursor: ew-resize; touch-action: none; border-radius: 8px; min-width: 0 }

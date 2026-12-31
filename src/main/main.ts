@@ -177,6 +177,7 @@ ipcMain.on('aloud', async (e, ...args: unknown[]) => {
       look: settings.look,
       visual: settings.visual,
       wild: settings.wild,
+      heldNotes: settings.heldNotes,
       lighting: !!settings.lighting,
       romaji: settings.romaji,
       full: win.isFullScreen(),
@@ -208,6 +209,9 @@ ipcMain.on('aloud', async (e, ...args: unknown[]) => {
     save()
   } else if (type === 'wild') {
     settings.wild = v
+    save()
+  } else if (type === 'heldNotes') {
+    settings.heldNotes = v
     save()
   } else if (type === 'lighting') {
     settings.lighting = !!v

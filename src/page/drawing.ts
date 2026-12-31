@@ -59,6 +59,7 @@ export function drawing(host: Drawing) {
   const now = () => performance.now()
   let warmed = -1,
     bright = 1,
+    heldNotes = false,
     // What should be on the screen has been painted since the song or the page changed.
     fresh = false
   // ---- frames
@@ -88,6 +89,10 @@ export function drawing(host: Drawing) {
     setTongue(host.tongue)
     display.size(stage)
     ui.tick(dt)
+    if (heldNotes !== ui.panel.heldNotes) {
+      heldNotes = ui.panel.heldNotes
+      fresh = false
+    }
     versions.tick(dt)
     const rest = (now() - host.stillSinceMs) / 1000
     dim(moving || clips.up, rest, dt)
@@ -114,6 +119,7 @@ export function drawing(host: Drawing) {
           nowMs: timestampMs,
           moving,
           ink,
+          heldNotes,
           wild: host.wild / 20,
           still: reduced.matches || preview != null,
           levels: ears.levels(),
@@ -151,7 +157,12 @@ export function drawing(host: Drawing) {
       drawStartedMs = now()
     painted = timestampMs
     if (host.holdUntilMs > now()) return
-    const options = { wild: host.wild / 20, still: reduced.matches || preview != null, levels: ears.levels() }
+    const options = {
+      heldNotes,
+      wild: host.wild / 20,
+      still: reduced.matches || preview != null,
+      levels: ears.levels(),
+    }
     if (id !== 'lyrics') {
       display.sizeLooks(looks, host.showing)
       if (looks.draw(id, t, ink, options)) show(id)

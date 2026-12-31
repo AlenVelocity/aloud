@@ -99,6 +99,8 @@ The colours come from the cover. Directions, shapes and layouts come from the so
 
 **Energy** goes from 0 to 20 and starts at 10. The line under it says what it does to the look you have on: how far the plates slide in Prism, how hard the words land in Paper, how far the grains fly in Dust. Dive, Stretch, Liquid and the Lyrics page set their own.
 
+**Held notes** is in its place while Dive is on, and starts off. When a note is held long enough, the camera follows it through the word. It needs lyrics from Apple Music, or your own file, that say when each word ends. Clips do the same.
+
 Aloud keeps one look for songs with words and one for songs without. Both apply to every song.
 
 ## Languages

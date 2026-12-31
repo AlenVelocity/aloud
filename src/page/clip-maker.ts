@@ -42,7 +42,7 @@ async function picture(src: string | null) {
   )
 }
 
-async function make({ song, look, shape, wild, still, first, last, span, sound }: ClipRequest) {
+async function make({ song, look, shape, wild, heldNotes, still, first, last, span, sound }: ClipRequest) {
   const { w, h, dpr } = SHAPES[shape],
     { from, to } = span
   await typeReady()
@@ -51,7 +51,7 @@ async function make({ song, look, shape, wild, still, first, last, span, sound }
     await prepared.fonts
     prepared = prepareSong(song, () => true)
   }
-  const record = excerpt(prepared.record, first, last, to),
+  const record = excerpt(prepared.record, song.lyrics, first, last, to),
     cover = await picture(song.art),
     ink = inks(record.seed, sample(cover)),
     frame = framing(w, h)
@@ -87,7 +87,7 @@ async function make({ song, look, shape, wild, still, first, last, span, sound }
   let before: number | undefined
   for (let i = 0; i < frames; i++) {
     const t = from + i / framesPerSecond
-    view.draw(frameFor(record, ink, canvas, t, before, { dpr, wild, still, ...frame }))
+    view.draw(frameFor(record, ink, canvas, t, before, { dpr, wild, heldNotes, still, ...frame }))
     before = t
     // Taken in the same breath as it was drawn. A WebGL canvas is empty again after that.
     await video.add(i / framesPerSecond, 1 / framesPerSecond)

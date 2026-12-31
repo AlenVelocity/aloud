@@ -2,6 +2,7 @@ import type { Song } from '../shared/ipc.js'
 import type { TextLine } from '../shared/lyrics.js'
 import { inMode } from '/shared/reading.js'
 import { reach, voices } from '/shared/timing.js'
+import { diveHolds } from '/stage/looks/dive-holds.js'
 import { score } from '/stage/kinetic/score.js'
 import { cast } from '/stage/looks/director.js'
 import type { RendererId } from '../stage/looks/types.js'
@@ -35,5 +36,6 @@ export function prepareSong(
   }
   const timed = page?.kind === 'timed' && page.lines.length > 0 ? page : null
   const record = score(timed ?? { ...identity, lines: [] })
+  if (timed && lyrics?.kind === 'timed') record.diveHolds = diveHolds(record, lyrics)
   return { tongue, fonts, page, record, shots: timed ? cast(record, can) : [] }
 }
