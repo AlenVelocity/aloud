@@ -13,7 +13,8 @@
       "/stage/*": ["./src/stage/*"],
       "/page/*": ["./src/page/*"],
       "/shared/*": ["./src/shared/*"],
-      "/lib/budoux/*": ["./node_modules/budoux/module/*"]
+      "/lib/budoux/*": ["./node_modules/budoux/module/*"],
+      "/lib/mediabunny/dist/bundles/mediabunny.min.mjs": ["./node_modules/mediabunny/dist/mediabunny.d.ts"]
     }
   },
   "include": ["src/**/*", "tools/**/*", "test/**/*", "site/tools/**/*.mts"],

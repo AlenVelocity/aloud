@@ -18,6 +18,7 @@ Code that ships with Aloud:
 - [xmldom](https://github.com/xmldom/xmldom) (MIT)
 - [BudouX](https://github.com/google/budoux) by Google (Apache 2.0) finds good places to break Japanese, Chinese and Thai lines.
 - [kuromoji.js](https://github.com/takuyaa/kuromoji.js) by Takuya Asano (Apache 2.0), with the mecab-ipadic dictionary from the Nara Institute of Science and Technology. Its notice is in `node_modules/kuromoji/NOTICE.md`.
+- [Mediabunny](https://github.com/Vanilagy/mediabunny) by Vanilagy ([Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/)) puts a clip together as an MP4. It is unchanged, its source is behind that link, and its licence is in `node_modules/mediabunny/LICENSE`.
 - [pinyin-pro](https://github.com/zh-lx/pinyin-pro) by zh-lx (MIT)
 - [to-jyutping](https://github.com/CanCLID/to-jyutping) by CanCLID (BSD 2-Clause), with words from [rime-cantonese](https://github.com/rime/rime-cantonese) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))
 - The table of simplified characters from [OpenCC](https://github.com/BYVoid/OpenCC) (Apache 2.0)

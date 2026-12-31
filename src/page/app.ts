@@ -23,6 +23,7 @@ import { openFilm } from '/stage/film.js'
 import { makeControls } from './controls.js'
 import { showUpdate } from './update.js'
 import { makeVersions } from './versions.js'
+import { makeClips } from './clips.js'
 import { versionOf } from '/shared/versions.js'
 
 const reactionSeconds = 0.25
@@ -57,7 +58,8 @@ let score: PageScore | null = null,
   shots: Shot[] = [],
   tongue: string | undefined,
   ink = inks(0, null),
-  sleeve: ReturnType<typeof sample> = null
+  sleeve: ReturnType<typeof sample> = null,
+  coverImage: HTMLImageElement | null = null
 let trying: LookId | null = null,
   showing: VisibleLook = 'lyrics',
   listening = false,
@@ -115,10 +117,11 @@ function placeControls() {
 // Everything the controls and the player need to know about the above.
 function tell() {
   placeControls()
-  ui.panel.looks({ chosen: chosen(), on: showing, can: usable })
+  ui.panel.looks({ chosen: chosen(), on: showing, can: usable }, record?.diveHolds?.size ?? 0)
   versions.looks({ chosen: readable(), on: versions.look, can })
   const seen = versions.covers ? versions.look : showing
-  const listen = !!lookOf(seen).hears && state === 'playing' && !reduced.matches && !document.hidden
+  const listen =
+    !clips.up && !!lookOf(seen).hears && state === 'playing' && !reduced.matches && !document.hidden
   if (listen !== listening) {
     listening = listen
     window.aloud.say('meter', listen)
@@ -230,6 +233,10 @@ const ui = makeControls({
     open: () => versions.open(),
     key: (e) => versions.key(e),
   },
+  clips: {
+    open: saveClip,
+    key: (e) => clips.key(e),
+  },
 })
 const versions = makeVersions({
   say: window.aloud.say,
@@ -261,6 +268,34 @@ const versions = makeVersions({
   ready: () => renderer.fresh,
   changed: () => tell(),
 })
+const clips = makeClips({
+  say: window.aloud.say,
+  reduced,
+  can,
+  look() {
+    for (const id of [showing, lastWords])
+      if (id !== 'auto' && id !== 'lyrics' && lookOf(id).kind === 'words' && can(id)) return id
+    return 'dive'
+  },
+  wild: () => set.wild / 20,
+  heldNotes: () => ui.panel.heldNotes,
+  player: {
+    key: () => song?.key ?? null,
+    playing: () => state === 'playing',
+    paused: () => state === 'paused',
+    movable: () => allowed?.seek !== false,
+    time: () => playhead.time(),
+    toggle: () => window.aloud.say('do', { cmd: 'toggle' }),
+    seek,
+  },
+  note: (t) => ui.note(t),
+  changed: () => tell(),
+})
+function saveClip() {
+  if (versions.up || film || !song) return
+  if (!singable()) return ui.note('Needs timed lyrics')
+  void clips.open(shown, coverImage, nudge)
+}
 function setSync(by: number) {
   sync = tenth(by, 3)
   window.aloud.say('sync', sync)
@@ -302,6 +337,8 @@ function seek(positionSeconds: number) {
 const display = viewport(canvas, wakeUp)
 const cover = coverPresentation(reduced, (art, img) => {
   sleeve = sample(img)
+  coverImage = img
+  if (song) clips.cover(song.key, img, song.art)
   stage.cover(art)
   looks.cover(img)
   versions.cover({ art, img })
@@ -368,7 +405,14 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
   versions(v) {
     versions.hear(v)
   },
+  clip(c) {
+    clips.hear(c)
+  },
+  clipSound(s) {
+    void clips.sound(s)
+  },
   hello(h) {
+    clips.hello(h)
     windows = !h.mac
     sync = h.sync ?? 0
     set.look = h.look ?? set.look
@@ -383,6 +427,7 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
   },
   seekFailed(s) {
     if (!playhead.recover(song, s)) return
+    clips.refused()
     ui.note(`${player()} couldn’t seek here`)
     wakeUp()
   },
@@ -404,7 +449,7 @@ const hear: { [K in keyof MainMessages]: (payload: MainMessages[K]) => void } = 
       looks.forgive()
       // Wait a moment for the new cover, so the song doesn't open in borrowed colours.
       cover.changeSong(s, () => {
-        sleeve = null
+        sleeve = coverImage = null
         looks.cover(null)
       })
     }
@@ -543,6 +588,9 @@ const renderer = drawing({
   get versions() {
     return versions
   },
+  get clips() {
+    return clips
+  },
   get tongue() {
     return tongue
   },
@@ -630,6 +678,12 @@ typeReady().then(() => {
       case 'versions':
         hear.versions(data)
         break
+      case 'clip':
+        hear.clip(data)
+        break
+      case 'clipSound':
+        hear.clipSound(data)
+        break
     }
   })
   window.aloud.say('ready')
@@ -654,6 +708,7 @@ const inspection = {
     return looks
   },
   versions,
+  clips,
   get shots() {
     return shots
   },

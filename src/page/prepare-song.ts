@@ -2,6 +2,7 @@ import type { Song } from '../shared/ipc.js'
 import type { TextLine } from '../shared/lyrics.js'
 import { inMode } from '/shared/reading.js'
 import { reach, voices } from '/shared/timing.js'
+import { diveHolds } from '/stage/looks/dive-holds.js'
 import { score } from '/stage/kinetic/score.js'
 import { cast } from '/stage/looks/director.js'
 import type { RendererId } from '../stage/looks/types.js'
@@ -11,7 +12,10 @@ type Identity = Pick<Song, 'key' | 'name' | 'artist' | 'dur'>
 export type PageScore = Identity &
   (({ kind: 'timed' } & ReturnType<typeof voices>) | { kind: 'untimed'; lines: TextLine[]; vocals?: never })
 
-export function prepareSong(song: Song, can: (id: RendererId) => boolean) {
+export function prepareSong(
+  song: Identity & Pick<Song, 'lyrics' | 'romaji'>,
+  can: (id: RendererId) => boolean,
+) {
   const { key, name, artist, lyrics, romaji } = song,
     dur = reach(song)
   const identity = { key, name, artist, dur }
@@ -32,5 +36,6 @@ export function prepareSong(song: Song, can: (id: RendererId) => boolean) {
   }
   const timed = page?.kind === 'timed' && page.lines.length > 0 ? page : null
   const record = score(timed ?? { ...identity, lines: [] })
+  if (timed && lyrics?.kind === 'timed') record.diveHolds = diveHolds(record, lyrics)
   return { tongue, fonts, page, record, shots: timed ? cast(record, can) : [] }
 }

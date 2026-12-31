@@ -1,3 +1,14 @@
+import {
+  type Runway,
+  type Flight,
+  type Accent,
+  measureHold,
+  fly,
+  follow,
+  openVowels,
+  paintFlight,
+} from './dive-flight.js'
+import type { DiveHold } from './dive-holds.js'
 import type { Shot, Copy } from './dive-plan.js'
 import type { Spot, Search } from './dive-mask.js'
 import type { Transform } from './dive-camera.js'
@@ -16,7 +27,14 @@ interface Path extends ReturnType<typeof spiral> {
   steps: Transform[]
   to: Transform
 }
-type Glyph = Piece & { ox?: number; oy?: number; give?: number; onset?: number; i?: number }
+export type Glyph = Piece & {
+  ox?: number
+  oy?: number
+  give?: number
+  onset?: number
+  i?: number
+  row?: number
+}
 interface Geometry extends Box {
   set: { pieces: Glyph[]; reading: Glyph[] }
   copies: Door[]
@@ -24,6 +42,8 @@ interface Geometry extends Box {
   seat?: Door
   strip?: Box
   host?: Glyph
+  run?: Runway
+  accent?: Accent
 }
 interface Paint {
   ground: number
@@ -41,6 +61,21 @@ interface Paint {
 // to the next. geometry() sets a shot's type and finds where in it the camera
 // can pass. Both are fixed for a song, so draw() only follows the clock.
 export const context = '2d'
+
+/** How much higher the narrow letters have to stand to be used where the broad ones were meant. */
+const worthwhile = 1.12
+
+// The previous line can still be sung after the camera has landed. A
+// completed fall has exactly zero weight, even if the note is still held.
+export function noteLean(t: number, start: number, end: number, departure?: Pick<Shot, 'go' | 'land'>) {
+  const lung = (v: number) => 1 - Math.exp(-2.4 * Math.max(0, v - 0.08))
+  const amount = lung(Math.min(t, end) - start)
+  if (departure?.land != null) {
+    const { go, land } = departure
+    return amount * (1 - fall(Math.max(0, t - go) / (land - go)))
+  }
+  return t < end ? amount : amount * Math.exp(-11 * (t - end)) * Math.cos(9 * (t - end))
+}
 
 // Every light tone reads on every dark one, whatever the cover is.
 const css = (c: number[]) => `rgb(${c.map((v) => Math.round(clamp(v) * 255)).join(' ')})`
@@ -113,12 +148,18 @@ export function open(canvas: {
         strip = { ...area, h: area.h * part, y: s.high ? area.y : area.y + area.h * (1 - part) }
         area = { ...area, h: area.h * (0.91 - part), y: s.high ? area.y + area.h * (part + 0.09) : area.y }
       }
-      const set = place(c, s.line, area, {
-        style: s.style,
+      const options = {
         align: s.align,
         voice: s.reply ? 2 : 1,
         stretch: s.reply ? 0.76 : s.title ? 0.85 : 1,
-      })
+      }
+      let set = place(c, s.line, area, { ...options, style: s.style })
+      // Broad letters leave most of a tall picture empty. The narrow ones stand higher in the same width.
+      if (f.fill && !s.reply)
+        for (const style of ['press', 'rush']) {
+          const other = place(c, s.line, area, { ...options, style })
+          if (other.h > set.h * worthwhile) set = other
+        }
       const all = [...set.pieces, ...set.reading, ...(strip ? [{ ...strip, top: 0 }] : [])]
       const x = Math.min(...all.map((p) => p.x)),
         y = Math.min(...all.map((p) => p.y - p.top))
@@ -202,6 +243,12 @@ export function open(canvas: {
         const tight = (!p.space && p.i) || set.pieces[p.i! + 1]?.space === false
         p.give = Math.min(((tight ? 3 : 30) * p.sx) / Math.max(p.w, 1), (22 * p.sy) / Math.max(p.h, 1))
       }
+    }
+    const hold = record?.diveHolds?.get(i)
+    if (hold) {
+      const measure = (h: DiveHold) => measureHold(c, s, g.set.pieces, g.door, f, h)
+      // A narrow picture has no room to travel in. The camera can still follow the letters that are there.
+      Object.assign(g, measure(hold) ?? measure({ ...hold, motion: 'trace' }))
     }
     known.set(i, g)
     return g
@@ -314,14 +361,7 @@ export function open(canvas: {
       if (!w || !(long > 0.55) || t < w.t || (p.i && g.set.pieces[p.i - 1].word === w)) continue
       const last = p.i === g.set.pieces.length - 1,
         back = last && s.inhale
-      const lung = (v: number) => 1 - Math.exp(-2.4 * Math.max(0, v - 0.08))
-      // The last word of a line lets go on the way down. Springing back first would be a stumble.
-      const left =
-        s.land && w === g.set.pieces.at(-1)!.word ? 1 - fall(Math.max(0, t - s.go) / (s.land - s.go)) : 0
-      const k =
-        t < end || left
-          ? lung(Math.min(long, t - w.t)) * (left || 1)
-          : lung(long) * Math.exp(-11 * (t - end)) * Math.cos(9 * (t - end))
+      const k = noteLean(t, w.t, end, w === g.set.pieces.at(-1)!.word ? s : undefined)
       // The creep has moved the type since it was set. Lean from where it is now.
       now ??= way(i, f)?.at(along(i, Math.min(t, s.go ?? t), f, true)) ?? SAME
       const q = times(now.a, [p.ox!, p.oy!]),
@@ -382,6 +422,13 @@ export function open(canvas: {
     word(p, after(m, { a: [1, 0], b: [by, by] }), 1, shade(ground, type, 0.2))
   }
 
+  // Leave the miniature of a later shot intact until its own approach.
+  // By this point the previous shot has finished its held-note motion.
+  function approaching(i: number, t: number) {
+    const from = shots[i - 1]
+    return from && t >= from.go + Math.min(0.09, (from.land - from.go) * 0.4)
+  }
+
   function lettering(
     i: number,
     m: Transform,
@@ -392,11 +439,29 @@ export function open(canvas: {
     const s = shots[i],
       g = geometry(i, f),
       scale = sizeOf(m)
+    const run = f.heldNotes && !plain && !settled && ((pose && owner === i) || approaching(i, t)) && g.run
+    const traveling = run && pose && owner === i && pose.start
+    if (traveling) m = traveling
     if (g.w * scale < 7) return
     c.globalAlpha = smooth((g.w * scale - 7) / 12)
     const colour = shade(ground, type, 1),
       list: { p: Glyph; z: number; type: string; clip?: boolean }[] = []
     for (const p of g.set.pieces) {
+      if (run && ((t < run.hold.start && p === run.b) || (traveling && (p === run.a || p === run.b))))
+        continue
+      if (run && p === run.a && t < run.hold.start) {
+        const on = s.live === 'kick' ? 1 : smooth((t - p.onset! + 0.095) / 0.095)
+        if (on > 0) list.push({ p: run.head, z: 1, type: shade(ground, type, on) })
+        continue
+      }
+      if (run && owner === i && pose && !traveling && (p === run.a || p === run.b)) {
+        const on = smooth((t - run.hold.release) / 0.13)
+        let z = 1
+        if (s.live !== 'stroke' && p === run.b)
+          z += on * Math.min(0.095, p.give!) * Math.exp(-8 * (t - run.hold.release))
+        list.push({ p, z, type: colour })
+        continue
+      }
       const x = p.x * m.a[0] - p.y * m.a[1] + m.b[0],
         y = p.x * m.a[1] + p.y * m.a[0] + m.b[1],
         far = (p.w + p.h) * scale
@@ -428,7 +493,15 @@ export function open(canvas: {
         if (k > 0) list.push({ p, z: mix(7, 1, k), type: colour, clip: true })
       }
     }
+    const alpha = c.globalAlpha
+    if (pose && (i >= owner || shots[owner].way.pull)) c.globalAlpha *= 1 - pose.curtain
+    const dim = c.globalAlpha
     for (const { p, z, type, clip } of list) {
+      if (run && owner === i && pose && !traveling) c.globalAlpha = p === run.a || p === run.b ? alpha : dim
+      if (accent && i === owner && !plain && g.accent) {
+        c.globalAlpha = p.i! < accent.first || p.i! > accent.last ? alpha * (1 - accent.dim) : alpha
+        if (!clip && openVowels(g.accent, accent.stretch, p, m, z, type, word)) continue
+      }
       if (!clip) {
         word(p, m, z, type)
         continue
@@ -441,6 +514,7 @@ export function open(canvas: {
       word(p, m, z, type)
       c.restore()
     }
+    if (traveling) paintFlight(c, run!, pose!, f, colour, word)
     for (const p of g.set.reading) word(p, m, 1, colour)
     c.globalAlpha = 1
   }
@@ -485,6 +559,7 @@ export function open(canvas: {
     })
   }
 
+  let pose: Flight | undefined, accent: ReturnType<typeof follow>, owner: number
   return {
     song(r) {
       record = r
@@ -533,6 +608,22 @@ export function open(canvas: {
         m = after(lean, m)
       }
 
+      owner = k
+      pose = undefined
+      accent = undefined
+      const holds = f.heldNotes && !f.still && record?.diveHolds
+      if (holds && back && t < (holds.get(k - 1)?.finish ?? -Infinity)) owner = k - 1
+      const active = holds && holds.has(owner) && geometry(owner, f)
+      if (active && (active.run || active.accent)) {
+        // The shot remains in the previous plane for the first few frames
+        // of a departure. Put the tail back into that plane before composing.
+        const parent = owner === k ? SAME : inverse(way(owner, f)!.to)
+        const base = after(m, parent)
+        if (active.run) pose = fly(active.run, base, f)
+        if (active.accent) accent = follow(active.accent, base, f)
+        const camera = pose ?? accent
+        if (camera) m = after(camera.view, inverse(parent))
+      }
       // Everything in sight, outermost first.
       const seen: { i: number; m: Transform; depth: number; past?: boolean; copy?: Copy }[] = [
         { i: k, m, depth: 0 },
@@ -576,7 +667,19 @@ export function open(canvas: {
       depth = 0
       for (let i = k + 1; i < Math.min(shots.length, k + 3); i++) {
         if (shots[i].way.pull) break
-        const host = geometry(i - 1, f).host,
+        const parent = geometry(i - 1, f)
+        if (
+          f.heldNotes &&
+          !f.still &&
+          parent.run &&
+          ((approaching(i - 1, t) &&
+            t < parent.run.hold.release &&
+            (parent.host === parent.run.b ||
+              (parent.host === parent.run.a && parent.door!.x > parent.run.right))) ||
+            (pose && i === owner + 1 && pose.curtain > 0.999))
+        )
+          break
+        const host = parent.host,
           live = shots[i - 1].live
         if (!f.still && host?.word && t < host.onset! + 0.06 && (live === 'seeds' || live === 'stroke')) break
         const path = way(i - 1, f)!
@@ -592,6 +695,13 @@ export function open(canvas: {
       c.fillStyle = shade(outer.ground, outer.type, 0)
       c.fillRect(0, 0, w, h)
       for (const o of seen) {
+        if (o.i === owner && !o.copy && pose?.curtain) {
+          c.setTransform(1, 0, 0, 1, 0, 0)
+          c.fillStyle = shade(shots[owner].ground, shots[owner].type, 0)
+          c.globalAlpha = pose.curtain
+          c.fillRect(0, 0, w, h)
+          c.globalAlpha = 1
+        }
         lettering(o.i, o.m, t, f, {
           ...(o.copy ?? shots[o.i]),
           settled: f.still,

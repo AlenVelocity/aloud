@@ -4,7 +4,7 @@ import { pull } from './pull.js'
 import { element as $ } from './dom.js'
 import { files, publishedVersion } from './release.js'
 const REPO = 'AlenVelocity/aloud',
-  FALLBACK = '0.2.0'
+  FALLBACK = '0.2.1'
 function point(version: string) {
   $('version').textContent = version
   for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-file]')) {

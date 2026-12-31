@@ -177,7 +177,7 @@ body:not(.small,.staged) #title.long {
 #says { margin: 10px 2px 8px; font-size: 14px; line-height: 20px; height: 20px; color: #ffffff9c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #says b { color: white; font-weight: 700; margin-right: .3em }
 .row { display: flex; align-items: center; height: 44px; gap: 10px; padding: 0 2px; transition: opacity .16s }
-.row[inert], .row[inert] + #feel { opacity: .3 }
+.row[inert], #wildRow[inert]:not([hidden]) ~ #feel { opacity: .3 }
 #feel { margin: -5px 2px 5px 96px; font-size: 13px; line-height: 18px; height: 18px; color: #ffffff9c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .16s }
 .row > span { width: 84px; flex: none; white-space: nowrap }
 .scale { flex: 1; height: 38px; cursor: ew-resize; touch-action: none; border-radius: 8px; min-width: 0 }
@@ -185,11 +185,11 @@ body:not(.small,.staged) #title.long {
 .scale:focus-visible { outline: 2px solid white; outline-offset: 1px }
 .value { min-width: 88px; height: 32px; font-size: 14px; font-variant-numeric: tabular-nums; border-radius: 10px; color: #ffffffd0; padding: 0 3px; justify-items: end }
 .throw { cursor: pointer }
-#source { flex: 1; font-size: 14px; color: #ffffff9c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#source, #clipRow p { flex: 1; font-size: 14px; color: #ffffff9c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 #sourceRow { gap: 6px }
-#sourceRow button, #again, #nothingDo { background: #ffffff16; min-width: 0; padding: 0 10px; justify-items: center }
-#sourceRow button:hover, #again:hover, #nothingDo:hover { background: #ffffff28 }
-#lyricFile { margin-right: -2px }
+#sourceRow button, #clipRow button, #again, #nothingDo { background: #ffffff16; min-width: 0; padding: 0 10px; justify-items: center }
+#sourceRow button:hover, #clipRow button:hover, #again:hover, #nothingDo:hover { background: #ffffff28 }
+#lyricFile, #clipOpen { margin-right: -2px }
 
 /* Every player that is open. The one that is on is white. */
 #open { display: grid; gap: 2px }
@@ -493,4 +493,118 @@ body:not(.small,.staged) #title.long {
 }
 @media (max-width: 659px) {
   #lineup .lines s { display: none }
+}
+
+/* A few lines of the song as a video. The lines are on the left, the video as it will be on the right. */
+#clip {
+  --top: 60px;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template: "head head" var(--top) "lines frame" minmax(0, 1fr) "foot foot" auto / minmax(0, 1fr) minmax(0, 1fr);
+  background: #101013;
+  transition: opacity .2s, display .2s allow-discrete;
+}
+#clip[hidden] { opacity: 0; pointer-events: none; transition-duration: .14s }
+@starting-style { #clip:not([hidden]) { opacity: 0 } }
+.clipping :is(#stage, #show, #now, #shade, #update, #idle, #elsewhere) { visibility: hidden }
+.clipping #line { bottom: 132px }
+#clip header { grid-area: head }
+#clipLeave { position: absolute; top: 4px; left: 8px; display: flex; align-items: center; gap: 4px; padding: 0 14px 0 8px; border-radius: 22px; font-size: 15px; font-weight: 620 }
+#clipLeave svg { width: 20px; height: 20px }
+.mac #clipLeave { left: 78px }
+#clipLooks { position: absolute; top: 9px; left: 50%; translate: -50%; grid-template-columns: repeat(8, 54px) }
+#clipLooks button { border-radius: 8px }
+#clipLines {
+  grid-area: lines;
+  position: relative;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  padding: 24px clamp(12px, 3vw, 40px) 40px clamp(12px, 5vw, 72px);
+  font-size: clamp(16px, 1.9vw, 24px);
+  font-weight: 640;
+  letter-spacing: -.02em;
+  line-height: 1.3;
+  touch-action: none;
+  cursor: pointer;
+  word-break: keep-all;
+  mask: linear-gradient(#0000, #000 24px calc(100% - 40px), #0000);
+}
+#clipLines > div { padding: 7px 16px; color: #ffffffd9; outline: 0; overflow-wrap: anywhere; text-wrap: balance; transition: color .14s }
+#clipLines > div:not([aria-selected=true]):hover { color: #fff }
+#clipLines > .far { color: #ffffff5c }
+#clipLines > .opens:not([aria-selected=true]), #clipLines > .opens.from { margin-top: 20px }
+#clipLines small { font-size: .78em; font-weight: 560; opacity: .66 }
+/* The chosen ones are one piece of white. */
+#clipLines > [aria-selected=true] { background: #fff; color: #141417 }
+/* The line that is sung in the picture is the dark one. */
+#clipLines > [aria-selected=true] > span { opacity: .68; transition: opacity .18s }
+#clipLines > :is(.sung, :hover) > span { opacity: 1 }
+/* On a screen that isn't a whole number of pixels to one, a hairline would be left between them. */
+#clipLines > [aria-selected=true]:not(.to) { box-shadow: 0 1px #fff }
+#clipLines > .opens[aria-selected=true]:not(.from) { padding-top: 27px }
+#clipLines > .from { border-radius: 12px 12px 0 0 }
+#clipLines > .to { border-radius: 0 0 12px 12px }
+#clipLines > .from.to { border-radius: 12px }
+#clipLines > div:focus-visible { box-shadow: inset 0 0 0 2px #8b8b94 }
+#clipFrame { grid-area: frame; display: grid; place-items: center; margin: 8px clamp(12px, 4vw, 56px) 16px clamp(8px, 2vw, 24px); min-width: 0; min-height: 0 }
+#clipPicture { position: relative; overflow: hidden; border-radius: 10px; background: #1b1b1f }
+/* A dark picture still has an edge on a dark wall. */
+#clipPicture::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px #ffffff12 }
+/* While it goes from tall to wide. */
+#clipPicture canvas { object-fit: cover }
+#clip footer {
+  grid-area: foot;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  padding: 0 clamp(12px, 4vw, 56px) 14px clamp(12px, 5vw, 72px);
+}
+#clipShape { display: flex; gap: 4px; margin-left: -13px }
+#clipShape button { width: 44px; border-radius: 12px; color: #ffffffa8 }
+#clipShape i { display: block; border: 2px solid; border-radius: 4px }
+#tall i { width: 13px; height: 22px }
+#wide i { width: 24px; height: 14px }
+#clipShape [aria-checked=true] { color: #fff }
+#clipShape [aria-checked=true] i { background: currentColor }
+#clipListen { margin: 0 12px 0 4px; color: #ffffffa8 }
+#clipListen svg { width: 27px; height: 27px }
+#clipListen[aria-pressed=true] { color: #fff }
+#clipListen[aria-pressed=true] .quiet, #clipListen[aria-pressed=false] .loud { display: none }
+/* What is said and what the button does are always as wide, so that the ruler stays as it is. */
+#clipSays { width: 112px; margin-right: 16px; font-size: 14px; font-weight: 580; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right }
+#clipSave { width: 144px; height: 40px; border-radius: 20px; background: #fff; color: #141417; font-weight: 680; white-space: nowrap }
+#clipSave:hover { background: #ffffffe0 }
+#clipSave.quiet { background: #ffffff1c; color: #fff }
+#clipSave.quiet:hover { background: #ffffff2e }
+#clipHear { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; height: 44px; font-size: 14px }
+#clipSound { max-width: 46%; margin-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560 }
+#clipSound span { color: #ffffff9c }
+#clipFile { flex: none; min-width: 0; padding: 0 12px; justify-items: center; background: #ffffff16 }
+#clipFile:hover { background: #ffffff28 }
+#clip footer [inert] { opacity: .3 }
+#clipStarts { margin-left: auto; font-weight: 520; font-variant-numeric: tabular-nums; white-space: nowrap; color: #ffffff9c }
+#clipStarts b { font-weight: 640; color: #fff }
+#clipTiming { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; margin-left: 12px }
+#clipTiming > span { font-weight: 560 }
+#clipTiming .scale { max-width: 260px }
+@media (min-width: 1100px) {
+  #clip { --top: 66px }
+  #clipLooks { top: 5px; grid-template-columns: repeat(8, 66px) }
+}
+@media (max-width: 860px) {
+  #clip { --top: 100px }
+  #clipLooks { top: 52px; width: min(100vw - 32px, 474px); grid-template-columns: repeat(8, 1fr) }
+}
+@media (max-width: 659px) {
+  #clipShape { gap: 0 }
+  #clipListen { margin: 0 4px 0 -4px }
+  #clipSays { width: 76px; margin-right: 10px; white-space: normal; text-wrap: balance }
+  #clipSave { width: 116px; font-size: 14px }
+  #clipStarts span { display: none }
+  #clipTiming > span { display: none }
+  #clipTiming { margin-left: 0 }
+  #clipSound:has(~ #clipTiming:not([hidden])) { max-width: 24% }
+  #clipShiftOff { min-width: 52px }
 }

@@ -36,6 +36,8 @@ export interface Vocal extends Omit<SongVocal, 'of'> {
   of: number | null
 }
 export interface LookRecord {
+  /** Source-timed holds by Dive shot, independent of the displayed fill. */
+  diveHolds?: ReadonlyMap<number, import('./dive-holds.js').DiveHold>
   seed: number
   pace: number
   scenes: Scene[]
@@ -94,13 +96,19 @@ export interface Layout extends Box {
   reading: Piece[]
 }
 export interface FrameOptions {
+  heldNotes?: boolean
   dpr?: number
   wild?: number
   still?: boolean
   levels?: Levels | { live: false }
   cut?: boolean
+  /** Where the type goes, if there are no controls to stay clear of. */
+  box?: Box
+  /** The type should be as large as it goes, at the cost of the look's usual letters. */
+  fill?: boolean
 }
 export interface LookFrame {
+  heldNotes?: boolean
   /** Absolute song time and elapsed song seconds since this canvas last drew. */
   t: number
   dt: number
@@ -109,6 +117,7 @@ export interface LookFrame {
   h: number
   dpr: number
   box: Box
+  fill: boolean
   line: Scene | undefined
   next: Scene | undefined
   last: Scene | undefined

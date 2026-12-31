@@ -36,9 +36,11 @@ export function makePanel({
   setSync,
   wake,
   versions,
+  clip,
 }: PanelOptions) {
   const panel = $('tools')
   let state: TileState = { chosen: 'auto', on: 'lyrics', can: () => true },
+    holdCount = 0,
     key: string | undefined,
     reading = readingOf(null)
 
@@ -57,7 +59,19 @@ export function makePanel({
     )
     // Auto hands the slider to whichever look is on. Some have no use for it.
     const on = look.id === 'auto' ? lookOf(state.on) : look
+    // Hovering another tile must not take the switch away on the way to it.
+    const dive = state.chosen === 'dive'
+    $('wildRow').hidden = dive
+    $('holdRow').hidden = !dive
     $('wildRow').inert = !look.energy
+    if (dive) {
+      $('feel').textContent = matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'Reduced motion is on'
+        : holdCount
+          ? holdCount + (holdCount === 1 ? ' accent from lyric timing' : ' accents from lyric timing')
+          : 'No matching lyric timings'
+      return
+    }
     $('feel').textContent =
       on.energy ?? on.name + (look.energy ? ' sets its own. The others follow this' : ' sets its own')
   }
@@ -104,6 +118,15 @@ export function makePanel({
       say('romaji', m)
     },
   })
+  const heldNotes = makeSwitch($('heldNotes'), {
+    stops: [false, true],
+    say: (on) => (on ? 'On' : 'Off'),
+    input: (on) => {
+      $('holdValue').textContent = on ? 'On' : 'Off'
+      say('heldNotes', on)
+    },
+  })
+  $('holdValue').addEventListener('click', heldNotes.next)
   const lighting = makeSwitch($('lighting'), {
     stops: [false, true],
     say: (on) => (on ? 'On' : 'Off'),
@@ -117,6 +140,10 @@ export function makePanel({
   $('others').addEventListener('click', () => {
     panel.hidePopover()
     versions()
+  })
+  $('clipOpen').addEventListener('click', () => {
+    panel.hidePopover()
+    clip()
   })
   $('lyricFile').addEventListener('click', () => {
     const local = $('lyricFile').dataset.local === 'true'
@@ -155,6 +182,9 @@ export function makePanel({
     get open() {
       return panel.matches(':popover-open')
     },
+    get heldNotes() {
+      return heldNotes.value
+    },
     get held() {
       return scales.wild.held || scales.nudge.held || scales.sync.held
     },
@@ -162,10 +192,11 @@ export function makePanel({
       panel.hidePopover()
     },
     tick(dt: number) {
-      if (this.open) for (const s of [...Object.values(scales), romaji, lighting]) s.tick(dt)
+      if (this.open) for (const s of [...Object.values(scales), romaji, lighting, heldNotes]) s.tick(dt)
     },
     /** chosen: the tile that is set. on: what is on screen. can(id): whether this song can use it. */
-    looks(next: TileState) {
+    looks(next: TileState, holds: number) {
+      holdCount = holds
       state = next
       tiles.set(next)
       if (!tiles.trying) tell(null)
@@ -183,6 +214,8 @@ export function makePanel({
       $('syncOff').textContent = early(v)
     },
     hello(h: MainMessages['hello']) {
+      heldNotes.set(!!h.heldNotes)
+      $('holdValue').textContent = h.heldNotes ? 'On' : 'Off'
       lighting.set(!!h.lighting)
       $('lightValue').textContent = h.lighting ? 'On' : 'Off'
       romaji.set(h.romaji)
@@ -206,6 +239,7 @@ export function makePanel({
       }
       $('nudgeRow').inert = !timed
       $('syncRow').inert = !timed
+      $('clipRow').inert = !timed
       reading = readingOf(s?.lyrics)
       $('romaRow').inert = !reading.can
       $('romaName').textContent = reading.name

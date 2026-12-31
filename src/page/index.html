@@ -29,6 +29,32 @@
   <button id="use">Use this</button>
 </div>
 
+<section id="clip" aria-label="Save a clip" hidden>
+  <header>
+    <button id="clipLeave"><svg viewBox="0 0 24 24"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>Back</button>
+    <div id="clipLooks" class="looks" role="radiogroup" aria-label="Look"></div>
+  </header>
+  <div id="clipLines" role="listbox" aria-multiselectable="true" aria-label="Lines"></div>
+  <div id="clipFrame"><div id="clipPicture" role="img" aria-label="Preview"></div></div>
+  <footer>
+    <div id="clipShape" role="radiogroup" aria-label="Shape">
+      <button id="tall" role="radio" aria-label="Tall" title="Tall, for phones"><i></i></button>
+      <button id="wide" role="radio" aria-label="Wide" title="Wide"><i></i></button>
+    </div>
+    <button id="clipListen" aria-label="Listen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 10.2q0-1.2 1.2-1.2h2.6l4-3.6q1.7-1.4 1.7.8v11.6q0 2.2-1.7.8l-4-3.6H4.2Q3 15 3 13.8Z"/><path class="loud" d="M15.6 9.2q2.3 2.8 0 5.6M18.4 6.8q4.3 5.2 0 10.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="quiet" d="m15.8 9.2 5.6 5.6m0-5.6-5.6 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <div id="clipRuler" class="scale throw" aria-hidden="true"></div>
+    <p id="clipSays" aria-live="polite"></p>
+    <button id="clipSave">Save</button>
+    <div id="clipHear">
+      <p id="clipSound" aria-live="polite"></p>
+      <button id="clipFile" class="value"></button>
+      <p id="clipStarts">Starts at <b id="clipStartsAt"></b><span> in the song</span></p>
+      <div id="clipTiming"><span title="Shifts the words against your file">Timing</span><div id="clipShift" class="scale" aria-label="Lyric timing for this file"></div>
+        <button id="clipShiftOff" class="value" title="Back to in time">In time</button></div>
+    </div>
+  </footer>
+</section>
+
 <main id="now">
   <div id="cover"></div>
   <div id="meta">
@@ -43,6 +69,8 @@
       <p id="says" aria-live="polite"></p>
       <div class="row" id="wildRow"><span>Energy</span><div id="wild" class="scale" aria-label="Energy" aria-describedby="feel"></div>
         <button id="wildValue" class="value" title="Back to 10 (+ and −)">10</button></div>
+      <div class="row" id="holdRow" hidden><span>Held notes</span><div id="heldNotes" class="scale throw" aria-label="Held notes" aria-describedby="feel"></div>
+        <button id="holdValue" class="value" aria-label="Toggle held notes">Off</button></div>
       <p id="feel" aria-live="polite"></p>
       <div class="row" id="nudgeRow"><span title="Shifts the words of this song only. Press / when the singing starts">This song</span><div id="nudgeScale" class="scale" aria-label="Lyric timing for this song"></div>
         <button id="off" class="value" title="Back to in time (, and .)">In time</button></div>
@@ -53,6 +81,7 @@
       <div class="row" id="lightRow"><span title="Sends the colours to the Aloud effect in SignalRGB">SignalRGB</span><div id="lighting" class="scale throw" aria-label="SignalRGB"></div>
         <button id="lightValue" class="value">Off</button></div>
       <div class="row" id="sourceRow"><p id="source"></p><button id="others" class="value" title="Other versions of these lyrics (S)">Versions</button><button id="lyricFile" class="value"></button></div>
+      <div class="row" id="clipRow"><p>A few lines as a video</p><button id="clipOpen" class="value" title="Save a clip (C)">Save a clip…</button></div>
     </div>
   </div>
   <div id="bar" role="group" aria-label="Playback">

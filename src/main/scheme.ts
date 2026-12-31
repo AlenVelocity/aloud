@@ -16,10 +16,18 @@ export const declare = () =>
   protocol.registerSchemesAsPrivileged([
     { scheme: 'aloud', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
   ])
-export function serve(own: Record<string, string> = {}) {
+/** own: folders under a name. one: single files under a name, by what comes after it. */
+export function serve(
+  own: Record<string, string> = {},
+  one: Record<string, (id: string) => string | null> = {},
+) {
   protocol.handle('aloud', (req) => {
     let [, place, ...rest] = decodeURIComponent(new URL(req.url).pathname).split('/')
     const file = rest.join('/')
+    if (Object.hasOwn(one, place)) {
+      const only = one[place](file)
+      return only ? net.fetch(pathToFileURL(only).href) : new Response('', { status: 404 })
+    }
     const root = place === 'lib' || place === 'fonts' ? ROOT : COMPILED
     const base = Object.hasOwn(own, place)
       ? own[place]

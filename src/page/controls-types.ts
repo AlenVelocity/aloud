@@ -18,10 +18,14 @@ export interface PanelOptions {
   setSync(seconds: number): void
   wake(): void
   versions(): void
+  clip(): void
 }
 export interface ControlOptions
-  extends Omit<DialOptions, 'wake'>, Omit<PanelOptions, 'wake' | 'choose' | 'audition' | 'versions'> {
+  extends
+    Omit<DialOptions, 'wake'>,
+    Omit<PanelOptions, 'wake' | 'choose' | 'audition' | 'versions' | 'clip'> {
   versions: { open(): void; key(e: KeyboardEvent): boolean }
+  clips: { open(): void; key(e: KeyboardEvent): boolean }
   follow(): void
   /** The first line is being sung right now. */
   firstLine(): void

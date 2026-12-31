@@ -27,6 +27,7 @@ export function makeControls({
   cueAt,
   looks,
   versions,
+  clips,
 }: ControlOptions) {
   let timer = 0,
     noteTimer = 0,
@@ -51,6 +52,7 @@ export function makeControls({
         panel.open ||
         players.open ||
         body.contains('sheet') ||
+        body.contains('clipping') ||
         document.querySelector('button:hover, #track:hover, :focus-visible')
       )
         wake()
@@ -67,6 +69,7 @@ export function makeControls({
     choose: looks.choose,
     audition: looks.audition,
     versions: versions.open,
+    clip: clips.open,
   })
   const players = makePlayers({ say, wake })
   for (const event of ['pointermove', 'pointerdown', 'focusin', 'wheel'])
@@ -91,7 +94,7 @@ export function makeControls({
     const { song, nudge } = info()
     if (e.key === 'Escape' && dial.held) dial.cancel()
     else if (e.key === 'Escape' && (panel.open || players.open)) return
-    else if (versions.key(e)) {
+    else if (clips.key(e) || versions.key(e)) {
       panel.hide()
       players.hide()
     } else if (e.key === 'Escape' && !$('follow').hidden) follow()
@@ -110,6 +113,7 @@ export function makeControls({
     else if (e.key === ',') setNudge(nudge - 0.1)
     else if (e.key === '/' && !e.repeat) firstLine()
     else if (e.key === 'f' || (e.key === 'Escape' && full)) act.full()
+    else if (e.key === 'c' && !e.repeat && song) clips.open()
     else if (e.key === 'l' && !e.repeat && song) $('options').click()
     else if (e.key === 'p' && !e.repeat) players.toggle()
     else if (e.key === 'v' && !e.repeat) looks.visual()

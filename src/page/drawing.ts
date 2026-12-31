@@ -10,6 +10,7 @@ import type { makeControls } from './controls.js'
 import type { PageScore } from './prepare-song.js'
 import type { VisibleLook } from './selection.js'
 import type { makeVersions } from './versions.js'
+import type { makeClips } from './clips.js'
 import { setTongue } from '/stage/index.js'
 import { element as $ } from './dom.js'
 
@@ -21,6 +22,7 @@ interface Drawing {
   film: Awaited<ReturnType<typeof openFilm>> | null
   ui: ReturnType<typeof makeControls>
   versions: ReturnType<typeof makeVersions>
+  clips: ReturnType<typeof makeClips>
   /** What the words of this song are set in. Every version beside it can want something else. */
   tongue: string | undefined
   ears: ReturnType<typeof makeEars>
@@ -57,6 +59,7 @@ export function drawing(host: Drawing) {
   const now = () => performance.now()
   let warmed = -1,
     bright = 1,
+    heldNotes = false,
     // What should be on the screen has been painted since the song or the page changed.
     fresh = false
   // ---- frames
@@ -64,7 +67,8 @@ export function drawing(host: Drawing) {
   let before = 0,
     painted = -Infinity,
     // The versions beside each other keep their own time. The Lyrics page would leave them none.
-    paintedVersions = -Infinity
+    paintedVersions = -Infinity,
+    paintedClip = -Infinity
   // Left alone for long, it steps back.
   function dim(moving: boolean, rest: number, dt: number) {
     const to = moving ? 1 : rest > deepDimAfterSeconds ? 0.1 : rest > dimAfterSeconds ? 0.4 : 1
@@ -81,13 +85,25 @@ export function drawing(host: Drawing) {
     const elapsedMs = timestampMs - before,
       dt = Math.min(maxFrameSeconds, elapsedMs / 1000)
     before = timestampMs
-    const { stage, looks, film, nudge, score, ink, moving, versions } = host
+    const { stage, looks, film, nudge, score, ink, moving, versions, clips } = host
     setTongue(host.tongue)
     display.size(stage)
     ui.tick(dt)
+    if (heldNotes !== ui.panel.heldNotes) {
+      heldNotes = ui.panel.heldNotes
+      fresh = false
+    }
     versions.tick(dt)
     const rest = (now() - host.stillSinceMs) / 1000
-    dim(moving, rest, dt)
+    dim(moving || clips.up, rest, dt)
+    if (clips.up) {
+      fresh = false
+      $('follow').hidden = true
+      if (timestampMs - paintedClip < minimumLookIntervalMs) return
+      clips.draw(timestampMs, Math.min(maxFrameSeconds, (timestampMs - paintedClip) / 1000))
+      paintedClip = timestampMs
+      return
+    }
     if (film) {
       $('follow').hidden = true
       film.draw(0, 0, 0, Math.max(0, clock.time() - nudge))
@@ -103,6 +119,7 @@ export function drawing(host: Drawing) {
           nowMs: timestampMs,
           moving,
           ink,
+          heldNotes,
           wild: host.wild / 20,
           still: reduced.matches || preview != null,
           levels: ears.levels(),
@@ -140,7 +157,12 @@ export function drawing(host: Drawing) {
       drawStartedMs = now()
     painted = timestampMs
     if (host.holdUntilMs > now()) return
-    const options = { wild: host.wild / 20, still: reduced.matches || preview != null, levels: ears.levels() }
+    const options = {
+      heldNotes,
+      wild: host.wild / 20,
+      still: reduced.matches || preview != null,
+      levels: ears.levels(),
+    }
     if (id !== 'lyrics') {
       display.sizeLooks(looks, host.showing)
       if (looks.draw(id, t, ink, options)) show(id)

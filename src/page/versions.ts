@@ -34,7 +34,7 @@ interface VersionHost {
   /** Something about what is on the screen has changed. */
   changed(): void
 }
-interface Moment extends Pick<FrameOptions, 'wild' | 'levels' | 'still'> {
+interface Moment extends Pick<FrameOptions, 'wild' | 'levels' | 'still' | 'heldNotes'> {
   timeSeconds: number
   nowMs: number
   moving: boolean

@@ -21,19 +21,22 @@ const { version } = JSON.parse(fs.readFileSync('package.json', 'utf8')),
 if (!fs.existsSync('players/bin/' + player))
   throw new Error(`players/bin/${player} is missing. See WINDOWS.md or players/mac/build.sh`)
 
-// Only what the app needs to run. BudouX comes with an HTML parser that Aloud has no use for, and the
-// Chinese dictionaries come three times over.
+// Only what the app needs to run. BudouX comes with an HTML parser that Aloud has no use for, the
+// Chinese dictionaries come three times over, and Mediabunny six times.
 const own =
   /^\/(package\.json|CREDITS\.md|LICENSE|licenses|src$|src\/signalrgb$|src\/signalrgb\/Aloud\.html$|\.compiled$|\.compiled\/src(\/|$)|fonts|build$|build\/icon\.png|node_modules$)/
 const modules =
-  /^\/node_modules\/(@xmldom|async|budoux|doublearray|kuromoji|lodash|pinyin-pro|to-jyutping|zlibjs)(\/|$)/
+  /^\/node_modules\/(@xmldom|async|budoux|doublearray|kuromoji|lodash|mediabunny|pinyin-pro|to-jyutping|zlibjs)(\/|$)/
 const spare =
   /^\/node_modules\/(doublearray\/test|kuromoji\/(demo|example|test|build)|budoux\/(bundle|dist|bin|node_modules)|pinyin-pro\/(types|dist\/index\.)|to-jyutping\/(src|dist\/index\.(cjs|js|d\.ts|mjs\.map)))/
+const film =
+  /^\/node_modules\/mediabunny(\/(LICENSE|package\.json|dist(\/bundles(\/mediabunny\.min\.mjs)?)?))?$/
 const needed = (f: string) =>
   !f.startsWith('/.compiled/src/signalrgb') &&
   !/\.(map|[cm]?ts)$/.test(f) &&
   (!f ||
-    ((own.test(f) || modules.test(f)) && !spare.test(f)) ||
+    ((own.test(f) || (modules.test(f) && (film.test(f) || !f.startsWith('/node_modules/mediabunny')))) &&
+      !spare.test(f)) ||
     ['/players', '/players/bin', '/players/bin/' + player].includes(f))
 
 const [out] = await packager({

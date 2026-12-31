@@ -72,6 +72,7 @@ export function preferences(input: unknown): Preferences {
   return {
     ...migrated,
     shift: typeof shift === 'number' && Number.isFinite(shift) ? shift : 0,
+    heldNotes: raw.heldNotes === true,
     lighting: raw.lighting === true,
     full: raw.full === true,
     nudge,
