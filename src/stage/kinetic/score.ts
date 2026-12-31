@@ -14,11 +14,12 @@ export interface Span {
   word?: Word
   tied?: boolean
 }
-/** A silence longer than this is a break, or the wait between the lines of a slow passage. */
+/** After a silence longer than this, the lines before and after it don't belong together. */
 export const creditGapSeconds = 4.5
 const minimumColourHoldSeconds = 1.25,
   creditDelaySeconds = 0.55,
   passageLines = 4,
+  breakSeconds = 8,
   longBreakSeconds = 12
 // All decisions are indexed by the record and song time. A seek needs no pre-roll.
 import { hash, median } from '../../shared/text.js'
@@ -124,12 +125,16 @@ export function score(song: ScoreInput): LookRecord {
     const next = lines[i + 1]?.t ?? song.dur
     // The scene lasts until the last voice in it has finished.
     const end = vocals.reduce((t, v) => (v.of === line ? Math.max(t, v.end) : t), line.end)
-    // The name of the song goes up when a passage is over. A slow one is silent for just as long after every line,
-    // and there the line stays up instead, unless the wait gets too long for it.
+    // The name of the song goes up in the break after a passage. In a shorter pause it would look like the next line.
+    // A slow passage is silent for as long as a break after every line, and there the line stays up instead,
+    // unless the wait gets too long for it.
     const silence = next - end,
       apart = silence > creditGapSeconds
     run++
-    const over = run >= passageLines || silence >= longBreakSeconds || i === lines.length - 1
+    const over =
+      (run >= passageLines && silence >= breakSeconds) ||
+      silence >= longBreakSeconds ||
+      i === lines.length - 1
     const cut = apart && over && song.name ? end + creditDelaySeconds : next
     if (apart) run = 0
     add(line, cut)

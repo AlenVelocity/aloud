@@ -43,7 +43,7 @@ const song = {
 | 0–3 s | The first line is already in the column. A three-second intro is too short for dots. | A title scene shows Studio and credits Test. |
 | 4.30 s | The fill has crossed half of the measured width of “east”. Its note can still lift the letters until 5 s. | Scene 1 is already a hook because the same text recurs later. The second word is 300 ms old. |
 | 5–6 s | “West” gets a right-aligned band. A gap marker starts at 5.5 s but the active answer suppresses its dots. | “West” points to scene 1. Adding the title shifted its original index of 0. |
-| 6–12 s | Three dots fill in turn until the next cue. | The first scene's singing ended at 5 s. Its screen time lasts until 6.55 s, then a title scene covers the break. Dive moves through the letters of the name. |
+| 6–12 s | Three dots fill in turn until the next cue. | The first scene's singing ended at 5 s, but it stays on screen until 12 s. One line and six seconds are too little for the title. Dive hides the next line inside it until the camera leaves. |
 | 12–20 s | The returning line lights as one unit. The script adds no trailing gap marker. | The same line ID returns with both `hook` and `repeat`. A final title scene begins at 15.55 s. |
 
 Here **`word.end`** controls a fill, **`word.release`** can describe a measured note ending, **`line.end`** describes the end of the line and **`scene.until`** hands the screen to the next scene. Changing one to fix a bug in another can move transitions or stretch a note incorrectly.
@@ -54,7 +54,7 @@ Here **`word.end`** controls a fill, **`word.release`** can describe a measured 
 
 - **Identity.** [`hash()`](../src/shared/text.ts) applies a 32-bit FNV-1a style loop to the song key, falling back to name and artist. Hashing the seed plus display text gives a scene ID. A first pass marks exact text repeats as hooks, even at their first appearance. This is a useful chorus heuristic. A repeated ad-lib also qualifies, and a punctuation change can prevent a match.
 - **Pace and sections.** Pace is the median nonempty line duration, with a three-second fallback. A new section starts after a gap over two seconds or every sixth lead. These are visual divisions. The player supplies no bar grid here.
-- **Silence.** A named song gets opening credits if the first lead starts after two seconds or there are no leads. If the next cue or the song end is more than 4.5 seconds beyond the last associated voice, the current scene keeps 550 ms and credits occupy the remainder. The title note and up to two slash-separated artist credits occupy the smaller reading line. A binary search finds the latest scene at or before the playhead, clamping to the first scene before its cue.
+- **Silence.** A named song gets opening credits if the first lead starts after two seconds or there are no leads. They come back in a silence of at least eight seconds after four or more lines, in any silence of at least 12 seconds, and at the end if more than 4.5 seconds are left. There the current scene keeps 550 ms and credits occupy the remainder. In every other silence the current scene stays until the next cue. A silence of more than 4.5 seconds starts the count of lines again. The title note and up to two slash-separated artist credits occupy the smaller reading line. A binary search finds the latest scene at or before the playhead, clamping to the first scene before its cue.
 - **Colour.** Titles request palette 0, hooks request 1, and other lines alternate between 0 and 2 by section. A 1.25-second minimum between actual palette changes prevents fast alternation. Each renderer still controls its own motion and effects.
 - **Words.** `pieces()` searches forward through the display text for each timed fragment, keeping punctuation and unmatched text. The example produces “North,” and “east!” even though neither timing token carries punctuation. The common `sustain()` uses `release ?? end`, rejects durations below 580 ms and eases in after 120 ms, then out over the last 180 ms. Individual looks use stricter rules for some effects.
 
@@ -176,7 +176,7 @@ For moving type, depth contains the factor `min(1, 1.9 / rows) × (0.004 + 0.018
 
 ### Through the title
 
-The title comes up in the intro, after a passage of at least four lines, in any silence of 12 seconds or more and at the end. In a slow passage with silence after every line, the last line stays up instead. This is decided in [`score()`](../src/stage/kinetic/score.ts) and is the same in every look.
+The title comes up in the intro, in a silence of at least eight seconds after a passage of four lines or more, in any silence of 12 seconds or more and at the end. In a shorter pause, and in a slow passage with silence after every line, the last line stays up instead. This is decided in [`score()`](../src/stage/kinetic/score.ts) and is the same in every look.
 
 Dive holds the song name in view, then glides into a stroke to find the next lyric. In a long instrumental it finds another copy of the title there first, roughly every six seconds. The opening title includes the credit. The last title stays in view through the end. The camera slows at each name, with an even stretch in the middle of each move. An early backing voice ends the break in time for its own cue.
 
